@@ -554,5 +554,10 @@ class App implements AppApi {
   }
 }
 
-const app = new App();
-if (import.meta.env.DEV) Object.assign(window, { app, RECIPES });
+if (new URLSearchParams(location.search).get("record") === "1") {
+  // Recording mode for promo videos: the factory with no interface (see record.ts).
+  void import("./record").then((m) => m.startRecording());
+} else {
+  const app = new App();
+  if (import.meta.env.DEV) Object.assign(window, { app, RECIPES });
+}
