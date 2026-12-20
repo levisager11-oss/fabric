@@ -202,7 +202,7 @@ button:disabled { cursor: default; }
 }
 @media (max-height: 480px) {
   #sheet { max-height: 64vh; }
-  #sheet .bpic { max-width: 150px; margin-bottom: 4px; }
+  #sheet .bpic { display: none; } /* room for the name and the buttons */
   #sheet .blist { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
   .bb { min-height: 42px; }
   .bb span { display: none; }
