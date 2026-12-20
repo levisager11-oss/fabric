@@ -17,27 +17,35 @@ export const I = {
   regolith: 25, titanium_ore: 26, uranium_ore: 27, brick: 28, titanium: 29, plate: 30, coil: 31,
   frame: 32, sensor: 33, fuel_rod: 34, shield: 35, actuator: 36, computer: 37, drone: 38,
   quantum: 39, engine: 40, satellite: 41, module: 42,
+  // The gas giant station
+  dust: 43, polymer: 44, aerogel: 45, deck_plate: 46, metallic: 47, pellet: 48,
 } as const;
 
 export const ITEM_IDS: string[] = Object.keys(I);
 export const ITEM_COUNT = ITEM_IDS.length;
 
 // ---------- Fluids ----------
-export const F = { water: 0, hydrogen: 1, propellant: 2, helium: 3, oxygen: 4, coolant: 5 } as const;
+export const F = { water: 0, hydrogen: 1, propellant: 2, helium: 3, oxygen: 4, coolant: 5, methane: 6, ammonia: 7 } as const;
 export const FLUID_IDS: string[] = Object.keys(F);
 export const FLUID_COUNT = FLUID_IDS.length;
 
 // ---------- Deposits (terrain overlay) ----------
 // 0 none, 1 iron, 2 copper, 3 silica, 4 carbon, 5 ice, 6 lumen, 7 helium vent, 8 titanium, 9 uranium
-export const DEPOSIT_ITEM = [-1, I.iron_ore, I.copper_ore, I.silica, I.carbon, I.ice, I.lumen, -1, I.titanium_ore, I.uranium_ore];
+// On the gas giant every tile lies over a band of gas: 10 hydrogen, 11 methane, 12 ammonia, 13 helium-3.
+export const DEPOSIT_ITEM = [-1, I.iron_ore, I.copper_ore, I.silica, I.carbon, I.ice, I.lumen, -1, I.titanium_ore, I.uranium_ore, -1, -1, -1, -1];
 export const DEP_VENT = 7;
+export const BAND_H = 10, BAND_CH4 = 11, BAND_NH3 = 12, BAND_HE = 13;
+/** The fluid a gas harvester pumps from each band. */
+export const BAND_FLUID: Record<number, number> = { [BAND_H]: F.hydrogen, [BAND_CH4]: F.methane, [BAND_NH3]: F.ammonia, [BAND_HE]: F.helium };
 
 // ---------- Buildings ----------
 export type Kind =
   | "belt" | "cross" | "splitter" | "sorter" | "drill" | "crafter" | "hub" | "pad"
   | "solar" | "burner" | "turbine" | "fusion" | "well" | "pipe" | "tank"
-  | "crate" | "driver" | "catcher" | "trash" | "scoop" | "reactor" | "lamp" | "floor";
+  | "crate" | "driver" | "catcher" | "trash" | "scoop" | "reactor" | "lamp" | "floor" | "harvester" | "wind" | "mega";
 export type Cat = "logi" | "mine" | "prod" | "fluid" | "power";
+/** Where a building can stand: on asteroid sites, on the gas giant station, or (undefined) on both. */
+export type Site = "rock" | "giant";
 
 export interface BuildDef {
   id: string;
@@ -48,6 +56,7 @@ export interface BuildDef {
   unlock: number;    // level that must be reached before it can be built (1 = from the start)
   drag: boolean;     // dragging places one per tile
   light: number;     // 0 none, otherwise index into the renderer's light colours
+  site?: Site;       // only on this kind of site; station buildings count their unlock in station orders
 }
 
 export const B = {
@@ -56,6 +65,8 @@ export const B = {
   solar: 15, burner: 16, turbine: 17, fusion: 18, hub: 19, pad: 20,
   arc: 21, wiremill: 22, etcher: 23, photonics: 24, kiln: 25, centrifuge: 26, shipyard: 27, cryo: 28,
   heavy: 29, scoop: 30, crate: 31, driver: 32, catcher: 33, trash: 34, scaffold: 35, reactor: 36, lamp: 37,
+  deck: 38, harvester: 39, skynet: 40, cracker: 41, synth: 42, compressor: 43, wind: 44,
+  elevator: 45, ring: 46, lifter: 47,
 } as const;
 
 // light: 1 warm, 2 cold, 3 fire, 4 green, 5 pink
@@ -64,40 +75,52 @@ export const BUILDINGS: BuildDef[] = [
   { id: "cross", kind: "cross", size: 1, cat: "logi", power: 0, unlock: 4, drag: false, light: 0 },
   { id: "splitter", kind: "splitter", size: 1, cat: "logi", power: 0, unlock: 2, drag: false, light: 0 },
   { id: "sorter", kind: "sorter", size: 1, cat: "logi", power: 0, unlock: 5, drag: false, light: 0 },
-  { id: "drill", kind: "drill", size: 1, cat: "mine", power: 10, unlock: 1, drag: true, light: 0 },
+  { id: "drill", kind: "drill", size: 1, cat: "mine", power: 10, unlock: 1, drag: true, light: 0, site: "rock" },
   { id: "smelter", kind: "crafter", size: 1, cat: "prod", power: 20, unlock: 1, drag: false, light: 3 },
   { id: "press", kind: "crafter", size: 1, cat: "prod", power: 20, unlock: 2, drag: false, light: 0 },
   { id: "assembler", kind: "crafter", size: 1, cat: "prod", power: 40, unlock: 4, drag: false, light: 1 },
-  { id: "manufacturer", kind: "crafter", size: 1, cat: "prod", power: 100, unlock: 15, drag: false, light: 5 },
-  { id: "melter", kind: "crafter", size: 1, cat: "fluid", power: 30, unlock: 11, drag: false, light: 2 },
-  { id: "electrolyzer", kind: "crafter", size: 1, cat: "fluid", power: 80, unlock: 11, drag: false, light: 2 },
-  { id: "refinery", kind: "crafter", size: 1, cat: "fluid", power: 60, unlock: 13, drag: false, light: 3 },
+  { id: "manufacturer", kind: "crafter", size: 1, cat: "prod", power: 100, unlock: 15, drag: false, light: 5, site: "rock" },
+  { id: "melter", kind: "crafter", size: 1, cat: "fluid", power: 30, unlock: 11, drag: false, light: 2, site: "rock" },
+  { id: "electrolyzer", kind: "crafter", size: 1, cat: "fluid", power: 80, unlock: 11, drag: false, light: 2, site: "rock" },
+  { id: "refinery", kind: "crafter", size: 1, cat: "fluid", power: 60, unlock: 13, drag: false, light: 3, site: "rock" },
   { id: "pipe", kind: "pipe", size: 1, cat: "fluid", power: 0, unlock: 11, drag: true, light: 0 },
   { id: "tank", kind: "tank", size: 1, cat: "fluid", power: 0, unlock: 11, drag: false, light: 0 },
-  { id: "well", kind: "well", size: 1, cat: "mine", power: 50, unlock: 19, drag: false, light: 4 },
+  { id: "well", kind: "well", size: 1, cat: "mine", power: 50, unlock: 19, drag: false, light: 4, site: "rock" },
   { id: "solar", kind: "solar", size: 2, cat: "power", power: 40, unlock: 3, drag: true, light: 0 },
   { id: "burner", kind: "burner", size: 1, cat: "power", power: 150, unlock: 6, drag: false, light: 3 },
   { id: "turbine", kind: "turbine", size: 1, cat: "power", power: 600, unlock: 13, drag: false, light: 2 },
   { id: "fusion", kind: "fusion", size: 2, cat: "power", power: 8000, unlock: 19, drag: false, light: 4 },
   { id: "hub", kind: "hub", size: 3, cat: null, power: 100, unlock: 1, drag: false, light: 1 },
-  { id: "pad", kind: "pad", size: 3, cat: "prod", power: 0, unlock: 18, drag: false, light: 1 },
+  { id: "pad", kind: "pad", size: 3, cat: "prod", power: 0, unlock: 18, drag: false, light: 1, site: "rock" },
   { id: "arc", kind: "crafter", size: 1, cat: "prod", power: 60, unlock: 6, drag: false, light: 2 },
-  { id: "wiremill", kind: "crafter", size: 1, cat: "prod", power: 20, unlock: 3, drag: false, light: 0 },
-  { id: "etcher", kind: "crafter", size: 1, cat: "prod", power: 60, unlock: 7, drag: false, light: 4 },
-  { id: "photonics", kind: "crafter", size: 1, cat: "prod", power: 60, unlock: 12, drag: false, light: 5 },
-  { id: "kiln", kind: "crafter", size: 1, cat: "prod", power: 40, unlock: 14, drag: false, light: 3 },
-  { id: "centrifuge", kind: "crafter", size: 1, cat: "prod", power: 150, unlock: 17, drag: false, light: 4 },
-  { id: "shipyard", kind: "crafter", size: 2, cat: "prod", power: 300, unlock: 18, drag: false, light: 1 },
-  { id: "cryo", kind: "crafter", size: 1, cat: "fluid", power: 80, unlock: 16, drag: false, light: 2 },
-  { id: "heavy", kind: "drill", size: 2, cat: "mine", power: 50, unlock: 9, drag: false, light: 0 },
-  { id: "scoop", kind: "scoop", size: 1, cat: "mine", power: 15, unlock: 9, drag: true, light: 0 },
+  { id: "wiremill", kind: "crafter", size: 1, cat: "prod", power: 20, unlock: 3, drag: false, light: 0, site: "rock" },
+  { id: "etcher", kind: "crafter", size: 1, cat: "prod", power: 60, unlock: 7, drag: false, light: 4, site: "rock" },
+  { id: "photonics", kind: "crafter", size: 1, cat: "prod", power: 60, unlock: 12, drag: false, light: 5, site: "rock" },
+  { id: "kiln", kind: "crafter", size: 1, cat: "prod", power: 40, unlock: 14, drag: false, light: 3, site: "rock" },
+  { id: "centrifuge", kind: "crafter", size: 1, cat: "prod", power: 150, unlock: 17, drag: false, light: 4, site: "rock" },
+  { id: "shipyard", kind: "crafter", size: 2, cat: "prod", power: 300, unlock: 18, drag: false, light: 1, site: "rock" },
+  { id: "cryo", kind: "crafter", size: 1, cat: "fluid", power: 80, unlock: 16, drag: false, light: 2, site: "rock" },
+  { id: "heavy", kind: "drill", size: 2, cat: "mine", power: 50, unlock: 9, drag: false, light: 0, site: "rock" },
+  { id: "scoop", kind: "scoop", size: 1, cat: "mine", power: 15, unlock: 9, drag: true, light: 0, site: "rock" },
   { id: "crate", kind: "crate", size: 1, cat: "logi", power: 0, unlock: 5, drag: false, light: 0 },
   { id: "driver", kind: "driver", size: 1, cat: "logi", power: 0, unlock: 10, drag: false, light: 0 },
   { id: "catcher", kind: "catcher", size: 1, cat: "logi", power: 0, unlock: 10, drag: false, light: 0 },
   { id: "trash", kind: "trash", size: 1, cat: "logi", power: 0, unlock: 8, drag: false, light: 0 },
-  { id: "scaffold", kind: "floor", size: 1, cat: "logi", power: 0, unlock: 10, drag: true, light: 0 },
-  { id: "reactor", kind: "reactor", size: 2, cat: "power", power: 2500, unlock: 17, drag: false, light: 2 },
+  { id: "scaffold", kind: "floor", size: 1, cat: "logi", power: 0, unlock: 10, drag: true, light: 0, site: "rock" },
+  { id: "reactor", kind: "reactor", size: 2, cat: "power", power: 2500, unlock: 17, drag: false, light: 2, site: "rock" },
   { id: "lamp", kind: "lamp", size: 1, cat: "power", power: 0, unlock: 3, drag: false, light: 1 },
+  // The gas giant station: unlock counts station orders.
+  { id: "deck", kind: "floor", size: 1, cat: "logi", power: 0, unlock: 1, drag: true, light: 0, site: "giant" },
+  { id: "harvester", kind: "harvester", size: 1, cat: "mine", power: 30, unlock: 1, drag: true, light: 2, site: "giant" },
+  { id: "skynet", kind: "scoop", size: 1, cat: "mine", power: 10, unlock: 1, drag: true, light: 0, site: "giant" },
+  { id: "cracker", kind: "crafter", size: 1, cat: "fluid", power: 50, unlock: 1, drag: false, light: 3, site: "giant" },
+  { id: "synth", kind: "crafter", size: 1, cat: "fluid", power: 60, unlock: 2, drag: false, light: 5, site: "giant" },
+  { id: "compressor", kind: "crafter", size: 2, cat: "fluid", power: 400, unlock: 6, drag: false, light: 2, site: "giant" },
+  { id: "wind", kind: "wind", size: 2, cat: "power", power: 120, unlock: 1, drag: true, light: 0, site: "giant" },
+  // Megaprojects
+  { id: "elevator", kind: "mega", size: 4, cat: "prod", power: 0, unlock: 16, drag: false, light: 1, site: "rock" },
+  { id: "ring", kind: "mega", size: 4, cat: "prod", power: 0, unlock: 20, drag: false, light: 2, site: "rock" },
+  { id: "lifter", kind: "mega", size: 4, cat: "prod", power: 0, unlock: 10, drag: false, light: 5, site: "giant" },
 ];
 
 export const CATS: Cat[] = ["logi", "mine", "prod", "fluid", "power"];
@@ -117,6 +140,8 @@ export const PAD_POINTS: Record<number, number> = { [I.probe]: 1, [I.satellite]:
 export const LAUNCH_POINTS_PER_CORE = 20;
 export const CRATE_CAP = 200;
 export const DRIVER_RANGE = 9;
+export const HARVEST_RATE = 10;       // gas per second from one harvester
+export const SKYNET_RATE = 0.4;       // cosmic dust per second from one sky net
 
 // ---------- Recipes ----------
 export interface Recipe {
@@ -127,12 +152,17 @@ export interface Recipe {
   out?: [number, number];
   fout?: [number, number];
   time: number;                    // seconds
-  unlock: number;                  // level
+  unlock: number;                  // level (station order for station recipes)
+  site?: Site;                     // only made there
+  alt?: boolean;                   // another way to make something that already has a worth
 }
 
 const R = (id: string, machine: number, unlock: number, time: number, inp: [number, number][], out: [number, number] | null,
   fin: [number, number][] = [], fout?: [number, number]): Recipe =>
   ({ id, machine, unlock, time, inp, fin, out: out ?? undefined, fout });
+/** A recipe of the gas giant station. */
+const G = (id: string, machine: number, unlock: number, time: number, inp: [number, number][], out: [number, number] | null,
+  fin: [number, number][] = [], alt = false): Recipe => ({ ...R(id, machine, unlock, time, inp, out, fin), site: "giant", alt });
 
 export const RECIPES: Recipe[] = [
   R("iron_ingot", B.smelter, 1, 2, [[I.iron_ore, 1]], [I.iron_ingot, 1]),
@@ -174,6 +204,14 @@ export const RECIPES: Recipe[] = [
   R("oxygen", B.electrolyzer, 11, 2, [], null, [[F.water, 30]], [F.oxygen, 20]),
   R("propellant", B.refinery, 13, 3, [], null, [[F.hydrogen, 20], [F.oxygen, 10]], [F.propellant, 20]),
   R("coolant", B.cryo, 16, 3, [], null, [[F.water, 30], [F.hydrogen, 10]], [F.coolant, 30]),
+  // The gas giant station
+  G("carbon_gas", B.cracker, 1, 2, [], [I.carbon, 1], [[F.methane, 20]], true),
+  G("dust_iron", B.smelter, 1, 2, [[I.dust, 1]], [I.iron_ingot, 1], [], true),
+  G("polymer", B.synth, 2, 3, [], [I.polymer, 1], [[F.methane, 20], [F.ammonia, 20]]),
+  G("deck_plate", B.press, 2, 2, [[I.polymer, 2]], [I.deck_plate, 1]),
+  G("aerogel", B.synth, 5, 4, [[I.polymer, 2]], [I.aerogel, 1], [[F.hydrogen, 30]]),
+  G("metallic", B.compressor, 6, 5, [], [I.metallic, 1], [[F.hydrogen, 60]]),
+  G("pellet", B.compressor, 8, 6, [[I.metallic, 1]], [I.pellet, 1], [[F.helium, 40]]),
 ];
 
 export const RECIPES_BY_MACHINE: number[][] = BUILDINGS.map((_, bi) =>
@@ -186,6 +224,7 @@ export const FLUID_VALUE: number[] = new Array(FLUID_COUNT).fill(0.05);
 (function computeValues() {
   for (let pass = 0; pass < 8; pass++) {
     for (const r of RECIPES) {
+      if (r.alt) continue;
       let v = r.time * 0.25;
       for (const [i, n] of r.inp) v += ITEM_VALUE[i] * n;
       for (const [f, n] of r.fin) v += FLUID_VALUE[f] * n;
@@ -234,16 +273,33 @@ function hash2(a: number, b: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** Orders of the gas giant station: index 0 is station order 1. */
+export const STATION_LEVELS: LevelGoal[] = [
+  { need: [[I.carbon, 40]] },
+  { need: [[I.iron_ingot, 60]] },
+  { need: [[I.polymer, 40], [I.deck_plate, 20]] },
+  { need: [[I.steel, 40], [I.gear, 40]] },
+  { need: [[I.aerogel, 40], [I.plate, 60]] },
+  { need: [[I.metallic, 20], [I.frame, 30]] },
+  { need: [[I.aerogel, 80], [I.beam, 60]] },
+  { need: [[I.pellet, 20]] },
+  { need: [[I.metallic, 60], [I.deck_plate, 80]] },
+  { need: [[I.pellet, 60], [I.aerogel, 150]] },
+];
+const STATION_POOL = [I.polymer, I.deck_plate, I.aerogel, I.metallic, I.pellet, I.frame, I.steel, I.beam];
+
 /** The goal of a level (1-based). Levels beyond the hand-made ones are generated and grow forever. */
-export function levelGoal(level: number): LevelGoal {
-  if (level <= LEVELS.length) return LEVELS[level - 1];
-  const k = level - LEVELS.length;
-  const budget = 6000 * Math.pow(1.16, k);
+export function levelGoal(level: number, site: Site = "rock"): LevelGoal {
+  const giant = site === "giant";
+  const made = giant ? STATION_LEVELS : LEVELS, pool: number[] = giant ? STATION_POOL : GOAL_POOL;
+  if (level <= made.length) return made[level - 1];
+  const k = level - made.length;
+  const budget = (giant ? 2400 : 6000) * Math.pow(1.16, k);
   const count = 2 + (k % 3 === 0 ? 1 : 0);
   const need: [number, number][] = [];
   for (let j = 0; j < count; j++) {
-    let item = GOAL_POOL[Math.floor(hash2(level, j) * GOAL_POOL.length)];
-    while (need.some((n) => n[0] === item)) item = GOAL_POOL[(GOAL_POOL.indexOf(item) + 1) % GOAL_POOL.length];
+    let item = pool[Math.floor(hash2(level + (giant ? 7919 : 0), j) * pool.length)];
+    while (need.some((n) => n[0] === item)) item = pool[(pool.indexOf(item) + 1) % pool.length];
     const amount = Math.max(10, Math.round(budget / count / ITEM_VALUE[item] / 10) * 10);
     need.push([item, amount]);
   }
@@ -256,6 +312,49 @@ export const levelCores = (level: number) => 1 + Math.floor(level / 10);
 export const UNLOCK_UPGRADES = 3;
 export const UNLOCK_CLAIMS = 5;
 export const UNLOCK_RELOCATE = 15;
+export const UNLOCK_STATION = 15;      // asteroid level that clears the gas giant station
+export const STATION_BEACON_EVERY = 5; // every 5th station order pays a beacon
+export const START_PLATES = 30;        // deck plates the station starts with
+/** The station's first deck: tiles from DECK0 to DECK1 in both directions. */
+export const DECK0 = 2, DECK1 = 15;
+export const START_DECKS = (DECK1 - DECK0 + 1) ** 2;
+export const STATION_REACH = 5;        // decks may go this many chunks out from the hub's chunk
+
+// ---------- Megaprojects: huge builds fed by belts, stage by stage. Progress comes along when relocating. ----------
+export interface MegaStage { need: [number, number][]; cores: number }
+export interface MegaDef { id: string; b: number; beacons: number; stages: MegaStage[] }
+export const MEGAS: MegaDef[] = [
+  { id: "elevator", b: B.elevator, beacons: 2, stages: [
+    { need: [[I.brick, 1200], [I.beam, 500], [I.frame, 250]], cores: 4 },
+    { need: [[I.coil, 2000], [I.titanium, 600]], cores: 6 },
+    { need: [[I.motor, 500], [I.cell, 250], [I.computer, 80]], cores: 8 },
+    { need: [[I.hull, 300], [I.shield, 300], [I.actuator, 150]], cores: 12 },
+  ] },
+  { id: "ring", b: B.ring, beacons: 3, stages: [
+    { need: [[I.frame, 1200], [I.beam, 1500]], cores: 8 },
+    { need: [[I.hull, 800], [I.shield, 600], [I.satellite, 30]], cores: 12 },
+    { need: [[I.thruster, 250], [I.engine, 50], [I.nav, 150]], cores: 16 },
+    { need: [[I.module, 50], [I.computer, 300], [I.quantum, 150]], cores: 24 },
+  ] },
+  { id: "lifter", b: B.lifter, beacons: 3, stages: [
+    { need: [[I.aerogel, 1200], [I.frame, 600]], cores: 8 },
+    { need: [[I.metallic, 500], [I.steel, 1500]], cores: 12 },
+    { need: [[I.pellet, 250], [I.deck_plate, 600], [I.polymer, 2500]], cores: 16 },
+  ] },
+];
+export const megaOf = (t: number) => MEGAS.find((m) => m.b === t)!;
+export const RING_VALUE = 1.5;         // the orbital ring: every delivery counts this much more
+
+// ---------- The daily rush: the same fresh site for everyone each UTC day, ten minutes, the most worth delivered ----------
+export const DAILY_TIME = 600;         // seconds of play
+export const DAILY_LEVEL = 10;         // everything up to this level is cleared, for everyone alike
+const DAILY_BONUS = [I.gear, I.wire, I.plate, I.motor, I.glass, I.steel, I.circuit, I.lens, I.beam, I.coil];
+/** Days since 1970 in UTC: the rush changes at midnight UTC. */
+export const utcDay = (ms: number) => Math.floor(ms / 86400000);
+export const dailySeed = (day: number) => 1000 + (day % 100000);
+/** Today's good that counts three times. */
+export const dailyBonus = (day: number) => DAILY_BONUS[Math.floor(hash2(day, 77) * DAILY_BONUS.length)];
+export const DAILY_BONUS_MUL = 3;
 
 // ---------- Upgrades: every track goes on forever (belts stop where the simulation does) ----------
 export type Track = "belt" | "drill" | "craft" | "power" | "value" | "offline";
@@ -293,5 +392,6 @@ export const ACHIEVEMENTS = [
   "first-delivery", "belt-100", "sunlight", "upgrade-1", "claim-1", "claim-10", "plumber",
   "level-10", "megawatt", "fusion", "first-launch", "level-20", "launch-100",
   "level-30", "level-50", "relocate", "long-shot", "critical", "builder-500", "output-1k",
+  "blueprint", "daily", "station", "deck-50", "metallic", "station-10", "mega-stage", "elevator", "ring", "lifter",
 ] as const;
 export type AchievementId = (typeof ACHIEVEMENTS)[number];

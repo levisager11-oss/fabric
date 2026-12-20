@@ -103,3 +103,36 @@ describe("walkthrough", () => {
     expect(rest[rest.length - 1]).toEqual(path[path.length - 1]);
   });
 });
+
+describe("second order", () => {
+  it("points at copper ore, then at a press for gears", () => {
+    const g = new Game();
+    g.level = g.maxLevel = 2;
+    const a = guide(g)!;
+    expect(a.text).toBe("tut.6");
+    const [x, y] = a.marks[0];
+    expect(g.world.deposit(x, y)).toBe(2);
+    expect(g.place(B.drill, x, y, 1)).toBeTruthy();
+    expect(guide(g)!.text).toBe("tut.7");
+    g.place(B.press, x + 3, y + 3, 1);
+    expect(guide(g)).toBeNull();
+  });
+
+  it("walks the station's first order: harvester, pipe, cracker, belt", () => {
+    const g = new Game(0, "giant");
+    g.rockMax = 15;
+    const a = guide(g)!;
+    expect(a.text).toBe("stut.1");
+    const [x, y] = a.marks[0];
+    expect(g.place(B.harvester, x, y, 1)).toBeTruthy();
+    const b = guide(g)!;
+    expect(b.text).toBe("stut.2");
+    expect(g.place(B.pipe, b.marks[0][0], b.marks[0][1], 1)).toBeTruthy();
+    const c = guide(g)!;
+    expect(c.text).toBe("stut.3");
+    expect(g.place(B.cracker, c.marks[0][0], c.marks[0][1], 1)).toBeTruthy();
+    const d = guide(g)!;
+    expect(d.text).toBe("stut.4");
+    expect(d.path.length).toBeGreaterThan(0);
+  });
+});

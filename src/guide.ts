@@ -1,5 +1,5 @@
 // The first-level walkthrough: which button to press next and where on the map to build. No DOM, so it is tested.
-import { B, Cat, DX, DY, I, opp } from "./defs";
+import { BAND_CH4, B, Cat, DX, DY, F, I, RECIPES, opp } from "./defs";
 import { Ent, Game } from "./sim";
 
 export interface Guide {
@@ -91,21 +91,76 @@ export function beltPath(g: Game, starts: [number, number, number][]): [number, 
   return [];
 }
 
-/** The nearest free iron ore tile to the hub. */
-function ironSpot(g: Game): [number, number] | null {
+/** The nearest free ore tile of a kind (1 iron, 2 copper) to the hub. */
+function ironSpot(g: Game, type = 1): [number, number] | null {
   const hub = g.hubEnt();
   let best: [number, number] | null = null, bd = Infinity;
   for (let y = hub.y - 20; y <= hub.y + 22; y++) for (let x = hub.x - 20; x <= hub.x + 22; x++) {
-    if (g.world.deposit(x, y) !== 1 || !g.canPlace(B.drill, x, y) || g.at(x, y)) continue;
+    if (g.world.deposit(x, y) !== type || !g.canPlace(B.drill, x, y) || g.at(x, y)) continue;
     // Prefer ore with room around it for the belt.
-    const d = Math.hypot(x - hub.x - 1, y - hub.y - 1) + (g.world.deposit(x + 1, y) === 1 ? 0.5 : 0);
+    const d = Math.hypot(x - hub.x - 1, y - hub.y - 1) + (g.world.deposit(x + 1, y) === type ? 0.5 : 0);
     if (d < bd) { bd = d; best = [x, y]; }
   }
   return best;
 }
 
+/** The nearest free deck tile over the methane band, for the station's first harvester. */
+function methaneSpot(g: Game): [number, number] | null {
+  const hub = g.hubEnt();
+  let best: [number, number] | null = null, bd = Infinity;
+  for (let y = hub.y - 12; y <= hub.y + 12; y++) for (let x = hub.x - 12; x <= hub.x + 12; x++) {
+    if (g.world.deposit(x, y) !== BAND_CH4 || !g.canPlace(B.harvester, x, y) || g.at(x, y) || g.pipeAt(x, y)) continue;
+    const d = Math.hypot(x - hub.x - 1, y - hub.y - 1);
+    if (d < bd) { bd = d; best = [x, y]; }
+  }
+  return best;
+}
+
+/** A free tile next to e (for a pipe or a machine). */
+function besideOf(g: Game, e: Ent, pipe: boolean): [number, number] | null {
+  for (let d = 0; d < 4; d++) {
+    const x = e.x + DX[d], y = e.y + DY[d];
+    if (!g.at(x, y) && !g.pipeAt(x, y) && g.canPlace(pipe ? B.pipe : B.cracker, x, y)) return [x, y];
+  }
+  return null;
+}
+
+/** The station's first order: methane from the band, cracked into carbon, belted into the hub. */
+function stationGuide(g: Game): Guide | null {
+  if (g.maxLevel > 1 || g.total[I.carbon] > 0) return null;
+  const harv = g.ents.find((e) => e.kind === "harvester" && e.item === F.methane);
+  if (!harv) {
+    const spot = methaneSpot(g);
+    return { text: "stut.1", cat: "mine", b: B.harvester, marks: spot ? [spot] : [], path: [] };
+  }
+  const net = g.pipes.find((p) => Math.abs(p.x - harv.x) + Math.abs(p.y - harv.y) === 1);
+  if (!net) { const at = besideOf(g, harv, true); return { text: "stut.2", cat: "fluid", b: B.pipe, marks: at ? [at] : [], path: [] }; }
+  const cracker = g.ents.find((e) => e.t === B.cracker);
+  if (!cracker) { const at = besideOf(g, net, false); return { text: "stut.3", cat: "fluid", b: B.cracker, marks: at ? [at] : [], path: [] }; }
+  const tr = trace(g, cracker);
+  if (tr.hub) return null;
+  let path: [number, number, number][] = [];
+  if (tr.end) path = beltPath(g, [tr.end]);
+  if (!tr.belts.length) {
+    const starts: [number, number, number][] = [];
+    for (let d = 0; d < 4; d++) {
+      const save = cracker.dir;
+      cracker.dir = d;
+      const [x, y] = g.outTile(cracker);
+      cracker.dir = save;
+      starts.push([x, y, d]);
+    }
+    const p = beltPath(g, starts);
+    if (p.length && (!path.length || p.length < path.length)) path = p;
+  }
+  return { text: "stut.4", cat: tr.belts.length ? null : "logi", b: tr.belts.length ? -1 : B.belt, marks: [], path };
+}
+
 /** What the player should do next during level 1, or null once the first ingots arrive. */
 export function guide(g: Game): Guide | null {
+  if (g.daily) return null;
+  if (g.giant) return stationGuide(g);
+  if (g.maxLevel === 2 && g.level === 2) return secondOrder(g);
   if (g.maxLevel > 1) return null;
   if (g.total[I.iron_ingot] > 0) return { text: "tut.5", cat: null, b: -1, marks: [], path: [] };
   const drill = g.ents.find((e) => e.kind === "drill" && e.item === I.iron_ore);
@@ -142,4 +197,18 @@ export function guide(g: Game): Guide | null {
     return { text: "tut.4", cat: "logi", b: B.belt, marks: end ? [[end[0], end[1]]] : [], path };
   }
   return { text: "tut.4", cat: null, b: -1, marks: [], path: [] };
+}
+
+/** The second order: copper from the next deposit, and a press for gears. Only hints, no path. */
+function secondOrder(g: Game): Guide | null {
+  if (!g.ents.some((e) => e.kind === "drill" && e.item === I.copper_ore) && g.total[I.copper_ingot] === 0) {
+    const spot = ironSpot(g, 2);
+    return { text: "tut.6", cat: "mine", b: B.drill, marks: spot ? [spot] : [], path: [] };
+  }
+  if (!g.ents.some((e) => e.t === B.press) && g.total[I.gear] === 0) {
+    const sm = g.ents.find((e) => e.t === B.smelter && e.recipe >= 0 && RECIPES[e.recipe].out?.[0] === I.iron_ingot);
+    const b = sm ? trace(g, sm).belts[0] : undefined;
+    return { text: "tut.7", cat: "prod", b: B.press, marks: b ? [[b.x, b.y]] : [], path: [] };
+  }
+  return null;
 }

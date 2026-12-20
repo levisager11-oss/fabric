@@ -33,6 +33,7 @@ button:disabled { cursor: default; }
 .chip { pointer-events: auto; display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 5px 10px; position: relative; }
 .chip:active { transform: translateY(2px); box-shadow: inset 2px 2px 0 #12131f, inset -2px -2px 0 var(--line); }
 .chip.sq { width: 44px; justify-content: center; padding: 0; }
+#top .chip:not(#goal) { flex: none; }
 .chip .px { width: 18px; height: 18px; }
 #goal { min-width: 0; flex: 0 1 300px; padding-left: 5px; }
 .gnum { min-width: 32px; height: 32px; padding: 0 4px; background: var(--amber); color: var(--ink); font: 700 16px var(--head); display: grid; place-items: center; flex: none; box-shadow: inset -2px -2px 0 #b86f50, inset 2px 2px 0 var(--yellow); }
@@ -191,6 +192,7 @@ button:disabled { cursor: default; }
   html, body { font-size: 18px; }
   .bb { font-size: 13px; min-height: 50px; }
   .bb.sm { flex-basis: 44px; }
+  #bar { gap: 0; padding: 4px 2px; }
   .bb .i { width: 28px; height: 28px; }
   .chip { padding: 5px 7px; gap: 5px; }
   #power .px { display: none; }
@@ -205,6 +207,52 @@ button:disabled { cursor: default; }
   .tb { min-height: 58px; }
   #voice { display: none; }
 }
+
+/* Version 2: station, megaprojects, blueprints, daily rush */
+#goal.station .gnum { background: var(--cyan); box-shadow: inset -2px -2px 0 #0099db, inset 2px 2px 0 #c0f6ff; }
+#goal.rush .gnum { background: var(--green); box-shadow: inset -2px -2px 0 #3e8948, inset 2px 2px 0 #b8ff8a; min-width: 52px; font-size: 14px; }
+#goal .gt .px { width: 12px; height: 12px; color: var(--cyan); }
+.toast.good { color: #d9ffd0; background: #16301c; box-shadow: inset 2px 2px 0 var(--green), inset -2px -2px 0 #1d4a25, 0 4px 0 rgba(0, 0, 0, .5); }
+.bb.pl .px { width: 18px; height: 18px; margin: 8px 0; color: #8fc8ff; }
+.tb .ic { display: grid; place-items: center; width: 40px; height: 40px; color: #8fc8ff; }
+.tb .ic .px { width: 26px; height: 26px; }
+.tb img.th { width: 40px; height: 40px; image-rendering: pixelated; box-shadow: 0 0 0 2px var(--ink); background: var(--ink); }
+.tb .nm { max-width: 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb em.pub { top: 4px; left: auto; right: 4px; transform: none; color: #8fc8ff; }
+.tdesc .pn { color: var(--text); font-weight: 400; }
+.tdesc .dim, .dim { color: var(--hi); }
+.bpbtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.btn.sm { min-height: 34px; padding: 0 10px; font-size: 18px; }
+.btn .px { width: 16px; height: 16px; }
+.bpic { display: block; width: 100%; max-width: 320px; aspect-ratio: 8 / 5; margin: 0 auto 8px; image-rendering: pixelated; box-shadow: 0 0 0 2px var(--ink); }
+.nml { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.nml span { color: var(--dim); }
+.nml input {
+  flex: 1; min-width: 0; height: 38px; padding: 0 10px; font: inherit; font-size: 20px; color: var(--text); background: var(--ink);
+  border: 2px solid var(--line); outline: none; user-select: text; -webkit-user-select: text;
+}
+.nml input:focus { border-color: var(--amber); }
+.tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.blist { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.blist > .sub, .blist > .row { grid-column: 1 / -1; }
+.bcard { display: flex; flex-direction: column; gap: 4px; background: var(--ink); padding: 6px; min-width: 0; }
+.bimg { display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--panel); }
+.bimg img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; display: block; }
+.bmeta { display: flex; flex-direction: column; min-width: 0; }
+.bmeta b, .bmeta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.bmeta span { color: var(--dim); font-size: 16px; }
+.stages { display: flex; gap: 6px; margin: 4px 0 8px; }
+.stages span { width: 30px; height: 30px; display: grid; place-items: center; background: var(--ink); color: var(--hi); font: 400 12px var(--head); }
+.stages span.cur { color: var(--ink); background: var(--amber); }
+.stages span.ok { color: var(--green); }
+.ok { color: var(--green); }
+.unl b em { font-style: normal; color: var(--amber); font-size: 16px; margin-left: 4px; }
+.unl.fin b em { color: var(--green); }
+.site { display: inline-flex; align-items: center; gap: 8px; }
+.site .px { width: 18px; height: 18px; color: #8fc8ff; }
+.here { color: var(--green); }
+.row .dim .px { width: 10px; height: 12px; }
+.chip2 .px { width: 16px; height: 16px; color: #8fc8ff; }
 
 /* The walkthrough points at the next button to press. */
 .bb.hint, .tb.hint { color: var(--text); animation: hint .9s steps(2) infinite; }

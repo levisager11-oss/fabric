@@ -1,18 +1,24 @@
 // Draws the world at art resolution (one canvas pixel per art pixel); CSS scales it up with hard edges.
-import { B, BUILDINGS, DX, DY, PAD_LAUNCH_TIME, RECIPES } from "./defs";
+import { B, BUILDINGS, DX, DY, PAD_LAUNCH_TIME, RECIPES, megaOf } from "./defs";
 import { Ent, Game } from "./sim";
 import type { Guide } from "./guide";
-import { Atlas, BELT_FRAMES, FLUID_COLORS, IT, T, buildAtlas, color, drawChunk, makeCanvas, screenOf } from "./sprites";
+import type { Blueprint } from "./blueprint";
+import { Atlas, BELT_FRAMES, FLUID_COLORS, IT, T, buildAtlas, color, drawChunk, drawSky, makeCanvas, screenOf } from "./sprites";
 import { CH, chunkKey, hash } from "./world";
 
-export const TOOL_NONE = -1, TOOL_ERASE = -2;
+export const TOOL_NONE = -1, TOOL_ERASE = -2, TOOL_PASTE = -3, TOOL_SELECT = -4;
+
+/** A blueprint being built: what, under which name, and where it came from. */
+export interface Paste { bp: Blueprint; name: string; from: string | null; saved: string | null }
 
 export interface View {
   tool: number;
   dir: number;
-  hover: { x: number; y: number } | null; // tile under the pointer
+  hover: { x: number; y: number } | null; // tile under the pointer (top-left of what would be built)
   sel: Ent | null;
   guide: Guide | null;                    // the walkthrough's markers, during level 1
+  paste: Paste | null;                    // with TOOL_PASTE
+  area: { x0: number; y0: number; x1: number; y1: number } | null; // with TOOL_SELECT, while dragging
 }
 
 /** An arrow pointing up, as pixel offsets from its centre. */
@@ -25,8 +31,9 @@ interface Rocket { x: number; y: number; t: number }
 interface Ring { x: number; y: number; t: number; max: number; c: string }
 
 const AMBIENT = "#a39cc0";
+const AMBIENT_GIANT = "#d2c6da"; // the station floats in the light above the clouds
 /** Buildings that look the same whichever way they face. */
-export const DIRLESS = new Set(["hub", "pad", "solar", "reactor", "fusion", "lamp", "tank", "trash", "cross", "well", "burner", "turbine"]);
+export const DIRLESS = new Set(["hub", "pad", "solar", "reactor", "fusion", "lamp", "tank", "trash", "cross", "well", "burner", "turbine", "harvester", "wind", "mega"]);
 const TANK_ROWS: [number, number][] = [[6, 4], [5, 6], [5, 6], [5, 6], [5, 6], [6, 4]]; // x offset and width, top to bottom
 
 export class Renderer {
@@ -123,9 +130,10 @@ export class Renderer {
     if (budget.n <= 0) return null;
     budget.n--;
     const chunk = g.world.chunk(cx, cy);
-    let any = false;
-    for (let i = 0; i < chunk.ground.length; i++) if (chunk.ground[i]) { any = true; break; }
-    const cv = any ? drawChunk(chunk, (x, y) => g.world.ground(x, y), (x, y) => g.world.deposit(x, y)) : null;
+    let any = g.world.giant;
+    for (let i = 0; !any && i < chunk.ground.length; i++) if (chunk.ground[i]) any = true;
+    const cv = !any ? null : g.world.giant ? drawSky(chunk, (x, y) => g.world.deposit(x, y))
+      : drawChunk(chunk, (x, y) => g.world.ground(x, y), (x, y) => g.world.deposit(x, y));
     if (this.chunks.size > 220) this.chunks.clear();
     this.chunks.set(k, cv);
     return cv;
@@ -133,7 +141,8 @@ export class Renderer {
 
   draw(g: Game, v: View, now: number, dt: number): void {
     const c = this.ctx, A = this.atlas, W = this.w, H = this.h;
-    if (g.world.seed !== this.chunkSeed) { this.chunks.clear(); this.chunkSeed = g.world.seed; }
+    const giant = g.world.giant, siteId = g.world.seed * 2 + (giant ? 1 : 0);
+    if (siteId !== this.chunkSeed) { this.chunks.clear(); this.chunkSeed = siteId; }
     c.imageSmoothingEnabled = false;
     c.globalAlpha = 1;
     c.globalCompositeOperation = "source-over";
@@ -146,10 +155,10 @@ export class Renderer {
     }
     const camX = Math.round(this.cam.x * T - W / 2) + shx, camY = Math.round(this.cam.y * T - H / 2) + shy;
 
-    // Space and stars
-    c.fillStyle = "#07070d";
+    // Space and stars (on the station: the clouds, drawn with the ground)
+    c.fillStyle = giant ? "#3a4466" : "#07070d";
     c.fillRect(0, 0, W, H);
-    const stars = Math.floor((W * H) / 700);
+    const stars = giant ? 0 : Math.floor((W * H) / 700);
     for (let i = 0; i < stars; i++) {
       const par = 0.08 + hash(i, 3, 1) * 0.2;
       const sx = (((hash(i, 1, 1) * 4096 - camX * par) % W) + W) % W, sy = (((hash(i, 2, 1) * 4096 - camY * par) % H) + H) % H;
@@ -173,13 +182,23 @@ export class Renderer {
     const animTick = Math.floor(now * 7);
     const lights: [number, number, number, number][] = []; // x, y, radius, kind
 
-    // Scaffolds, and where the light comes from
+    // Scaffolds and decks, and where the light comes from
+    const floorPic = giant ? A.deck : A.floor;
+    const megas: Ent[] = [];
     for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
       const cell = g.getCell(cx, cy);
       if (!cell) continue;
       const bx = cx * CH * T - camX, by = cy * CH * T - camY;
       for (let k = 0; k < CH * CH; k++) {
-        if (cell.floor[k]) c.drawImage(A.floor, bx + (k & 15) * T, by + (k >> 4) * T);
+        if (cell.floor[k]) {
+          const fx = bx + (k & 15) * T, fy = by + (k >> 4) * T;
+          c.drawImage(floorPic, fx, fy);
+          // A deck throws a shadow onto the clouds below its open edge.
+          if (giant && !g.hasFloor(cx * CH + (k & 15), cy * CH + (k >> 4) + 1)) {
+            c.fillStyle = "rgba(11,12,20,.5)"; c.fillRect(fx + 2, fy + T, T, 4);
+            c.fillStyle = "#1a1c2c"; c.fillRect(fx, fy + T - 1, T, 1);
+          }
+        }
         const e = cell.ents[k];
         if (e && e.kind !== "belt" && e.x === cx * CH + (k & 15) && e.y === cy * CH + (k >> 4)) this.lightOf(e, e.x * T - camX, e.y * T - camY, animTick, lights);
       }
@@ -192,7 +211,7 @@ export class Renderer {
     // Light: the rock lies in dim starlight, machines and lamps carve warm pools into it.
     const L = this.lctx;
     L.globalCompositeOperation = "source-over";
-    L.fillStyle = AMBIENT;
+    L.fillStyle = giant ? AMBIENT_GIANT : AMBIENT;
     L.fillRect(0, 0, W, H);
     L.imageSmoothingEnabled = false;
     L.globalCompositeOperation = "lighter";
@@ -254,8 +273,11 @@ export class Renderer {
         const ex = cx * CH + (k & 15), ey = cy * CH + (k >> 4);
         if (e.x !== ex || e.y !== ey) continue;
         this.drawEnt(g, e, e.x * T - camX, e.y * T - camY, now, animTick);
+        if (e.kind === "mega") megas.push(e);
       }
     }
+    // Megaprojects reach up out of the picture.
+    for (const e of megas) this.megaSky(g, e, e.x * T - camX, e.y * T - camY, now);
 
     // Items in flight between mass drivers and catchers
     for (const s of g.shots) {
@@ -382,8 +404,21 @@ export class Renderer {
       }
     }
 
+    // Copying an area: a frame around it.
+    if (v.tool === TOOL_SELECT && v.area) {
+      const a = v.area;
+      const x0 = Math.min(a.x0, a.x1), y0 = Math.min(a.y0, a.y1), w = Math.abs(a.x1 - a.x0) + 1, h = Math.abs(a.y1 - a.y0) + 1;
+      const px = x0 * T - camX, py = y0 * T - camY;
+      c.fillStyle = "rgba(44,232,245,.16)"; c.fillRect(px, py, w * T, h * T);
+      c.fillStyle = "#2ce8f5";
+      for (let i = 0; i < w * T; i += 4) if (((i >> 2) + (animTick >> 1)) & 1) { c.fillRect(px + i, py, 2, 1); c.fillRect(px + i, py + h * T - 1, 2, 1); }
+      for (let i = 0; i < h * T; i += 4) if (((i >> 2) + (animTick >> 1)) & 1) { c.fillRect(px, py + i, 1, 2); c.fillRect(px + w * T - 1, py + i, 1, 2); }
+    }
+    // A blueprint following the pointer.
+    if (v.tool === TOOL_PASTE && v.paste && v.hover) this.ghost(g, v.paste.bp, v.hover.x, v.hover.y, camX, camY);
+
     // Build preview
-    if (v.hover && v.tool !== TOOL_NONE) {
+    if (v.hover && v.tool !== TOOL_NONE && v.tool !== TOOL_PASTE && v.tool !== TOOL_SELECT) {
       const hx = v.hover.x, hy = v.hover.y;
       const size = v.tool >= 0 ? BUILDINGS[v.tool].size : 1, n = size * T;
       const px = hx * T - camX, py = hy * T - camY;
@@ -395,6 +430,7 @@ export class Renderer {
         if (v.tool === B.belt) c.drawImage(A.belts, v.dir * T, 0, T, T, px, py, T, T);
         else if (v.tool === B.pipe) c.drawImage(A.pipes, 0, T, T, T, px, py, T, T);
         else if (v.tool === B.scaffold) c.drawImage(A.floor, px, py);
+        else if (v.tool === B.deck) c.drawImage(A.deck, px, py);
         else c.drawImage(A.build[v.tool], (DIRLESS.has(BUILDINGS[v.tool].kind) ? 0 : v.dir) * n, 0, n, n, px, py, n, n);
         c.globalAlpha = 1;
       }
@@ -410,6 +446,73 @@ export class Renderer {
       c.fillRect(0, 0, W, H);
       c.globalAlpha = 1;
       this.flash *= Math.pow(0.01, dt);
+    }
+  }
+
+  /** A see-through blueprint where it would be built; red where a part does not fit. */
+  private ghost(g: Game, bp: Blueprint, ox: number, oy: number, camX: number, camY: number): void {
+    const c = this.ctx, A = this.atlas;
+    const check = bp.e.length + bp.p.length < 500;
+    c.globalAlpha = 0.6;
+    for (const [x, y] of bp.f) c.drawImage(g.giant ? A.deck : A.floor, (ox + x) * T - camX, (oy + y) * T - camY);
+    for (const [t, x, y] of bp.p) c.drawImage(t === B.tank ? A.build[B.tank] : A.pipes, 0, t === B.tank ? 0 : T, T, T, (ox + x) * T - camX, (oy + y) * T - camY, T, T);
+    for (const [t, x, y, d] of bp.e) {
+      const def = BUILDINGS[t], n = def.size * T, px = (ox + x) * T - camX, py = (oy + y) * T - camY;
+      if (t === B.belt) c.drawImage(A.belts, d * T, 0, T, T, px, py, T, T);
+      else c.drawImage(A.build[t], (DIRLESS.has(def.kind) ? 0 : d) * n, 0, n, n, px, py, n, n);
+    }
+    c.globalAlpha = 1;
+    if (check) {
+      c.fillStyle = "rgba(228,59,68,.45)";
+      for (const [t, x, y] of bp.e) {
+        const X = ox + x, Y = oy + y, have = g.at(X, Y);
+        if ((have && have.t === t && have.x === X && have.y === Y) || g.canPlace(t, X, Y)) continue;
+        const n = BUILDINGS[t].size * T;
+        c.fillRect(X * T - camX, Y * T - camY, n, n);
+      }
+    }
+    const px = ox * T - camX, py = oy * T - camY, w = bp.w * T, h = bp.h * T;
+    c.fillStyle = "#63c74d";
+    c.fillRect(px, py, w, 1); c.fillRect(px, py + h - 1, w, 1); c.fillRect(px, py, 1, h); c.fillRect(px + w - 1, py, 1, h);
+  }
+
+  /** What a megaproject adds to the sky: the elevator's tether, the ring's arc, the lifter's beam. */
+  private megaSky(g: Game, e: Ent, px: number, py: number, now: number): void {
+    const c = this.ctx, def = megaOf(e.t), stage = g.mega[def.id]?.stage ?? 0, done = stage >= def.stages.length;
+    const cx = px + 32, cy = py + 32;
+    if (e.t === B.elevator && stage >= 2) {
+      // The tether climbs off the top of the screen; climbers ride it once stage 3 is built.
+      c.fillStyle = done ? "#2ce8f5" : "#8b9bb4";
+      c.fillRect(cx - 1, 0, 2, cy - 6);
+      c.fillStyle = "#f4f4e6";
+      c.fillRect(cx - 1, 0, 1, cy - 6);
+      for (let y = cy - 8 - Math.floor((now * 40) % 24); y > 0; y -= 24) { c.fillStyle = "#2ce8f5"; c.fillRect(cx - 1, y, 2, 2); }
+      if (stage >= 3) for (let k = 0; k < 2; k++) {
+        const t = ((now / 7 + k / 2) % 1), y = Math.round(cy - 10 - (0.5 - Math.abs(t - 0.5)) * 2 * Math.min(cy - 20, 260));
+        c.fillStyle = "#0b0c14"; c.fillRect(cx - 4, y - 4, 8, 8);
+        c.fillStyle = k ? "#feae34" : "#c0cbdc"; c.fillRect(cx - 3, y - 3, 6, 6);
+        c.fillStyle = "#f4f4e6"; c.fillRect(cx - 3, y - 3, 2, 1);
+      }
+    } else if (e.t === B.ring && stage >= 1) {
+      // A ring around the world, seen as a great arc across the sky; each stage closes more of it.
+      const rx = 15 * T, ry = 4 * T, oy = cy - 7 * T;
+      const part = done ? 1 : stage / def.stages.length;
+      const steps = Math.floor(rx * 4 * part);
+      for (let i = 0; i < steps; i++) {
+        const a = Math.PI + (i / (rx * 4)) * Math.PI * 2;
+        const x = Math.round(cx + Math.cos(a) * rx), y = Math.round(oy + Math.sin(a) * ry);
+        c.fillStyle = "#0b0c14"; c.fillRect(x, y, 2, 3);
+        c.fillStyle = done && (i + Math.floor(now * 30)) % 40 < 3 ? "#2ce8f5" : "#8b9bb4"; c.fillRect(x, y, 2, 2);
+      }
+    } else if (e.t === B.lifter && stage >= 1) {
+      // Pulses run out from the funnel; when finished, a column of matter rises from the clouds.
+      const k = (now * 0.8) % 1, r = 12 + k * 34 * Math.min(stage, 3) / 2;
+      c.fillStyle = done ? "#f6757a" : "#9a8fd0";
+      c.globalAlpha = 1 - k;
+      const steps = Math.floor(r * 3);
+      for (let i = 0; i < steps; i++) { const a = (i / steps) * Math.PI * 2; c.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r * 0.8), 1, 1); }
+      c.globalAlpha = 1;
+      if (done && Math.random() < 0.6) this.smoke(e.x + 2 + (Math.random() - 0.5) * 0.6, e.y + 2, "rq7g");
     }
   }
 
@@ -445,6 +548,8 @@ export class Renderer {
         if (e.launchT >= 0) { const k = e.launchT / PAD_LAUNCH_TIME; lights.push([px + 24, py + 30 - k * k * 7 * T, 58, 3]); }
         break;
       case "reactor": case "fusion": if (e.active) lights.push([px + n / 2, py + n / 2 - 3, 76 + (tick & 1) * 3, def.light]); break;
+      case "mega": lights.push([px + n / 2, py + n / 2, 60, def.light]); break;
+      case "wind": break;
       case "drill": case "scoop": if (e.active) lights.push([px + n / 2, py + n / 2, 13 * e.size, 1]); break;
       default:
         if (def.light && e.active) lights.push([px + n / 2, py + n / 2, (def.light === 3 ? 26 + ((tick + e.x) & 1) * 2 : 22) * e.size, def.light]);
@@ -461,6 +566,12 @@ export class Renderer {
       case "driver": frame = e.cool > 0 ? 1 + phase : 0; break;
       case "catcher": frame = e.q.length || e.res ? 1 : 0; break;
       case "lamp": case "solar": case "tank": case "cross": case "splitter": case "sorter": case "crate": case "trash": break;
+      case "wind": frame = Math.floor(now * 9 + e.x * 3 + e.y) % 3; break;
+      case "mega": {
+        const stage = Math.min(megaOf(e.t).stages.length, g.mega[megaOf(e.t).id]?.stage ?? 0);
+        c.drawImage(A.build[e.t], 0, stage * n, n, n, px, py, n, n);
+        return;
+      }
       default: frame = e.active ? 1 + phase : 0;
     }
     const col = DIRLESS.has(e.kind) ? 0 : e.dir;
@@ -498,6 +609,10 @@ export class Renderer {
         c.drawImage(A.rocket, (k > 0 ? 1 + (tick & 1) : 0) * T, 0, T, 32, px + 16, ry, T, 32);
         if (k > 0) for (let i = 0; i < 2; i++) this.smoke(e.x + 1.5 + (Math.random() - 0.5) * 0.5, e.y + 1.7 - k * k * 7 + 0.5, "efg65");
       }
+    } else if (e.kind === "harvester") {
+      c.fillStyle = FLUID_COLORS[e.item] ?? "#8b9bb4";
+      c.fillRect(px + 6, py + 4, 4, 4);
+      if (e.active && tick & 1) { c.fillStyle = "#f4f4e6"; c.fillRect(px + 7, py + 5, 1, 1); }
     } else if (e.kind === "burner") {
       if (e.active && Math.random() < 0.08) this.smoke(e.x + 0.5, e.y + 0.1);
     } else if ((e.kind === "drill" || e.kind === "scoop") && e.active && Math.random() < 0.05) {

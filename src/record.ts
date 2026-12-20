@@ -83,7 +83,7 @@ export function startRecording(): void {
   rec.canvas = out;
 
   const r = new Renderer(src);
-  const view: View = { tool: TOOL_NONE, dir: 1, hover: null, sel: null, guide: null };
+  const view: View = { tool: TOOL_NONE, dir: 1, hover: null, sel: null, guide: null, paste: null, area: null };
   let g = new Game(0);
   let warm = true;            // while the factory is run ahead, nothing is shown
   let sceneT = 0;

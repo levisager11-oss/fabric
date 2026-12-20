@@ -1,5 +1,5 @@
 // Pixel art, drawn in code from a fixed palette: 16 art pixels per tile, items are 8x8.
-import { B, BUILDINGS, FLUID_COUNT, I, ITEM_COUNT, RECIPES } from "./defs";
+import { BAND_CH4, BAND_H, BAND_HE, BAND_NH3, B, BUILDINGS, FLUID_COUNT, I, ITEM_COUNT, MEGAS, RECIPES } from "./defs";
 import { CH, Chunk, hash, noise } from "./world";
 
 export const T = 16;
@@ -139,9 +139,16 @@ ITEM_ART[I.quantum] = [".o.o.o.. o111111o .1qrrq1. o1r77r1o .1r77r1. o1qrrq1o .1
 ITEM_ART[I.engine] = [".555555. .544443. ..5443.. .554433. 55444333 .o7oo7o. ..o77o.. ...oo..."];
 ITEM_ART[I.satellite] = ["......77 .....76. nn..66.. mn.666.7 mn5665.. nn.55... ..5..5.. .5....5."];
 ITEM_ART[I.module] = [".666666. 67777776 67o77o76 67777776 66666665 6f6556f5 65555554 .544445."];
+ITEM_ART[I.dust] = ["........ .y...5.. ...c..y. .5..y... ...y..c. .c...5.. ...5..y. ........"];
+ITEM_ART[I.polymer] = ["........ ..TT.... .T77T.TT .TTTp.T7 ..pp.TTp .TT..pp. T77T.... .pp....."];
+ITEM_ART[I.aerogel] = ["........ .777766. 7oo66665 7o666655 66666o55 6666o555 .555555. ........"];
+ITEM_ART[I.deck_plate] = ["........ 66666665 6t5t5t54 65555554 6t5t5t54 65555554 54444443 ........"];
+ITEM_ART[I.metallic] = ["..6666.. .677765. 67o77655 6777o655 6677654s .66554s. ..5ss... ........"];
+ITEM_ART[I.pellet] = ["..llll.. .lgggll. lgg7gglk lg77gllk lggggllk .llglkk. ..kkkk.. ........"];
 
-// Light, mid, dark per fluid: water, hydrogen, propellant, helium-3, oxygen, coolant
-const FLUID_TRI = [tri("o", "n", "m"), tri("7", "6", "5"), tri("g", "e", "b"), tri("g", "l", "k"), tri("7", "o", "s"), tri("7", "T", "p")];
+// Light, mid, dark per fluid: water, hydrogen, propellant, helium-3, oxygen, coolant, methane, ammonia
+const FLUID_TRI = [tri("o", "n", "m"), tri("7", "6", "5"), tri("g", "e", "b"), tri("g", "l", "k"), tri("7", "o", "s"), tri("7", "T", "p"),
+  tri("r", "q", "p"), tri("z", "y", "c")];
 export const FLUID_COLORS = FLUID_TRI.map((t) => PAL[t.M]);
 export const ITEM_COLORS: string[] = [];
 
@@ -222,6 +229,9 @@ const CRAFTERS: Record<number, Style> = {
   [B.refinery]: { trim: "e", hi: "g", face: "liquid", glow: ["e", "f", "b"], extra: "chimney" },
   [B.cryo]: { trim: "T", hi: "7", face: "liquid", glow: ["T", "7", "p"] },
   [B.shipyard]: { trim: "f", hi: "g", face: "lights", glow: ["f", "o", "g"], extra: "rivets" },
+  [B.cracker]: { trim: "q", hi: "r", face: "fire", glow: ["q", "r", "g"], extra: "chimney" },
+  [B.synth]: { trim: "T", hi: "7", face: "liquid", glow: ["T", "7", "q"] },
+  [B.compressor]: { trim: "o", hi: "7", face: "stripes", glow: ["o", "7", "n"], extra: "rivets" },
 };
 
 /** Where the renderer draws the product on a crafter: [x, y, scale] in art pixels. */
@@ -452,6 +462,41 @@ function buildingPx(t: number, dir: number, frame: number): Px {
       for (let i = 3; i < n - 3; i += 4) p.set(i, n - 3, (i >> 2) % 2 === frame % 2 ? "f" : "b");
       p.rect(20, n - 5, 8, 3, "0"); p.rect(21, n - 4, 6, 1, "o");
       return p;
+    case B.deck: return deckPx();
+    case B.harvester:
+      casing(p, 0, 0, T, T, DARK);
+      p.disc(8, 6, 5.5, "0"); p.ring(8, 6, 5.5, "4");
+      p.disc(8, 6, 4, "1"); // the renderer shows the gas in the middle
+      for (let k = 0; k < 4; k++) {
+        const a = (k * Math.PI) / 2 + (on ? (alt ? 0.8 : 0.4) : 0);
+        p.set(Math.round(8 + Math.cos(a) * 4.6 - 0.5), Math.round(6 + Math.sin(a) * 4.6 - 0.5), on ? "7" : "5");
+      }
+      p.set(13, 10, on ? "l" : "h");
+      p.rect(2, 13, 12, 1, on ? "o" : "t");
+      return p;
+    case B.skynet:
+      casing(p, 0, 0, T, T, DARK);
+      p.rect(2, 1, 12, 9, "0");
+      for (let y = 2; y < 9; y++) for (let x = 3; x < 13; x++) p.set(x, y, (x + y + (on && alt ? 1 : 0)) % 3 === 0 ? "o" : (x * 3 + y) % 5 === 0 && on ? "y" : "1");
+      p.rect(1, 1, 1, 10, "5"); p.rect(14, 1, 1, 10, "5");
+      p.set(13, 10, on ? "l" : "h");
+      port(p, 1, dir);
+      return p;
+    case B.wind: {
+      p.rect(2, 2, 28, 28, "0"); p.rect(3, 3, 26, 26, "u");
+      for (let i = 3; i < 29; i += 4) { p.set(i, 3, "2"); p.set(3, i, "2"); }
+      p.disc(16, 16, 4, "0"); p.disc(16, 16, 3, "3");
+      // Three blades that turn (frame 0, 1, 2 are thirds of a turn).
+      for (let k = 0; k < 3; k++) {
+        const a = (k * 2 * Math.PI) / 3 + (frame * 2 * Math.PI) / 9 - Math.PI / 2;
+        for (let r = 4; r < 14; r++) {
+          const x = Math.round(16 + Math.cos(a) * r - 0.5), y = Math.round(16 + Math.sin(a) * r - 0.5);
+          p.set(x, y, r > 11 ? "i" : "6"); p.set(x + 1, y, "5");
+        }
+      }
+      p.disc(16, 16, 1.5, "f");
+      return p;
+    }
     case B.pad:
       p.rect(2, 2, 44, 44, "0");
       p.rect(3, 3, 42, 42, "u"); p.rect(3, 3, 42, 1, "2"); p.rect(3, 3, 1, 42, "2");
@@ -484,6 +529,64 @@ function pipePx(mask: number, tri3: { L: string; M: string; D: string } | null):
   p.rect(6, 6, 4, 4, tri3 ? tri3.M : "2");
   p.set(5, 5, "6"); p.set(6, 5, "5"); p.set(5, 6, "5");
   if (tri3) { p.set(7, 7, tri3.L); p.set(8, 7, tri3.L); }
+  return p;
+}
+
+/** A deck plate: the clouds show through the slits of its grating, so the band below can be read. */
+function deckPx(): Px {
+  const p = new Px(T, T);
+  p.rect(0, 0, T, T, "2");
+  p.rect(0, 0, T, 1, "3"); p.rect(0, 0, 1, T, "3");
+  p.rect(0, T - 1, T, 1, "1"); p.rect(T - 1, 0, 1, T, "1");
+  p.rect(4, 5, 8, 6, "1"); p.rect(4, 5, 8, 1, "0");
+  for (const x of [5, 7, 9, 11]) for (let y = 6; y < 10; y++) p.d[y * T + x - 1 + 1] = ".";
+  for (const [x, y] of [[2, 2], [13, 2], [2, 13], [13, 13]]) p.set(x, y, "4");
+  return p;
+}
+
+// ---------- Megaprojects: one picture per stage (0 = bare foundation, last = finished) ----------
+function megaPx(t: number, stage: number): Px {
+  const n = 4 * T, p = new Px(n, n);
+  const last = MEGAS.find((m) => m.b === t)!.stages.length;
+  const done = stage >= last;
+  // Foundation with hazard edges.
+  p.rect(1, 1, n - 2, n - 2, "0"); p.rect(2, 2, n - 4, n - 4, "u");
+  for (let i = 2; i < n - 2; i++) {
+    const c = ((i >> 2) & 1) ? (done ? "l" : "g") : "0";
+    p.set(i, 2, c); p.set(i, n - 3, c); p.set(2, i, c); p.set(n - 3, i, c);
+  }
+  if (stage === 0) {
+    // Scaffolding marks out where it will stand.
+    p.box(12, 12, 40, 40, "5"); p.box(20, 20, 24, 24, "4");
+    for (let i = 0; i < 40; i += 6) { p.set(12 + i, 12 + i, "4"); p.set(51 - i, 12 + i, "4"); }
+    return p;
+  }
+  if (t === B.elevator) {
+    p.rect(14, 14, 36, 36, "0"); p.rect(15, 15, 34, 34, "2"); p.rect(15, 15, 34, 2, "3"); p.rect(15, 15, 2, 34, "3");
+    for (const [x, y] of [[18, 18], [44, 18], [18, 44], [44, 44]]) { p.rect(x - 1, y - 1, 4, 4, "0"); p.rect(x, y, 2, 2, "f"); }
+    if (stage >= 2) { p.disc(32, 32, 9, "0"); p.disc(32, 32, 8, "4"); p.disc(32, 32, 5, "0"); p.disc(32, 32, 3.5, "o"); p.disc(31, 31, 1.5, "7"); }
+    if (stage >= 3) for (const [x, y] of [[24, 6], [36, 6], [6, 28], [52, 28]]) { p.rect(x, y, 6, 6, "0"); p.rect(x + 1, y + 1, 4, 4, "5"); p.rect(x + 2, y + 2, 2, 2, "f"); }
+    if (done) p.ring(32, 32, 12, "o", 1);
+  } else if (t === B.ring) {
+    p.disc(32, 32, 24, "0"); p.disc(32, 32, 23, "2"); p.ring(32, 32, 23, "3", 2);
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      for (let r = 6; r < 22; r++) p.set(Math.round(32 + Math.cos(a) * r - 0.5), Math.round(32 + Math.sin(a) * r - 0.5), "5");
+    }
+    p.disc(32, 32, 6, "0"); p.disc(32, 32, 5, stage >= 3 ? "n" : "3");
+    if (stage >= 2) p.ring(32, 32, 17, "6", 2);
+    if (stage >= 3) for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2 + Math.PI / 4; p.disc(32 + Math.cos(a) * 17, 32 + Math.sin(a) * 17, 3, "e"); }
+    if (done) { p.ring(32, 32, 23, "o", 1); p.disc(32, 32, 2.5, "7"); }
+  } else {
+    // Star lifter: a funnel over the clouds with rings of magnets.
+    p.disc(32, 32, 25, "0"); p.disc(32, 32, 24, "3"); p.disc(32, 32, 20, "2"); p.disc(32, 32, 16, "1");
+    p.disc(32, 32, 11, "0"); p.disc(32, 32, 9, done ? "q" : "v");
+    if (stage >= 2) for (let k = 0; k < 12; k++) {
+      const a = (k * Math.PI) / 6;
+      p.rect(Math.round(32 + Math.cos(a) * 18) - 2, Math.round(32 + Math.sin(a) * 18) - 2, 4, 4, k & 1 ? "q" : "T");
+    }
+    if (done) { p.ring(32, 32, 24, "r", 1); p.disc(32, 32, 4, "7"); p.disc(32, 32, 6, "r"); p.disc(32, 32, 3, "7"); }
+  }
   return p;
 }
 
@@ -520,6 +623,7 @@ export interface Atlas {
   build: HTMLCanvasElement[];               // per building: column = dir, row = frame
   pipes: HTMLCanvasElement;                 // column = mask, row = fluid+1
   floor: HTMLCanvasElement;
+  deck: HTMLCanvasElement;
   rocket: HTMLCanvasElement;                // three frames side by side: no flame, small, large
   lights: HTMLCanvasElement[];              // by BuildDef.light
   itemUrl: string[];
@@ -579,8 +683,18 @@ export function buildAtlas(): Atlas {
   const buildUrl: string[] = [];
   for (let t = 0; t < BUILDINGS.length; t++) {
     const def = BUILDINGS[t], n = def.size * T;
-    if (t === B.belt || t === B.pipe || t === B.scaffold) {
-      const p = t === B.belt ? beltPx(0, 0).rot(1) : t === B.pipe ? pipePx(10, FLUID_TRI[0]) : floorPx();
+    if (BUILDINGS[t].kind === "mega") {
+      // One row per stage; the menu shows it finished.
+      const stages = MEGAS.find((m) => m.b === t)!.stages.length;
+      const cv = makeCanvas(n, n * (stages + 1));
+      const c = cv.getContext("2d")!;
+      for (let k = 0; k <= stages; k++) c.drawImage(megaPx(t, k).toCanvas(), 0, k * n);
+      build[t] = cv;
+      buildUrl[t] = megaPx(t, stages).toCanvas().toDataURL();
+      continue;
+    }
+    if (t === B.belt || t === B.pipe || t === B.scaffold || t === B.deck) {
+      const p = t === B.belt ? beltPx(0, 0).rot(1) : t === B.pipe ? pipePx(10, FLUID_TRI[0]) : t === B.deck ? deckPx() : floorPx();
       if (t === B.belt) p.blit(itemPx(I.gear), 4, 4);
       build[t] = p.toCanvas();
       buildUrl[t] = build[t].toDataURL();
@@ -611,7 +725,7 @@ export function buildAtlas(): Atlas {
   portrait.glyph(0, 0, PORTRAIT);
 
   return {
-    items, belts, build, pipes, floor: floorPx().toCanvas(), rocket,
+    items, belts, build, pipes, floor: floorPx().toCanvas(), deck: deckPx().toCanvas(), rocket,
     lights: LIGHT_TINT.map((tint) => (tint ? lightSprite(tint) : makeCanvas(1, 1))),
     itemUrl, fluidUrl, buildUrl, portraitUrl: portrait.toCanvas().toDataURL(),
   };
@@ -716,6 +830,48 @@ export function drawChunk(chunk: Chunk, groundAt: (x: number, y: number) => bool
           put(X, Y, tri3[0]); put(X + 1, Y, tri3[1]);
           put(X, Y + 1, tri3[1]); put(X + 1, Y + 1, tri3[2]);
           put(X, Y + 2, "v"); put(X + 1, Y + 2, "v");
+        }
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return cv;
+}
+
+// ---------- The gas giant ----------
+// Four shades per band, dark to light: hydrogen, methane, ammonia, helium-3.
+const SKY: Record<number, string[]> = {
+  [BAND_H]: ["t", "s", "5", "6"],
+  [BAND_CH4]: ["p", "p", "T", "q"],
+  [BAND_NH3]: ["b", "c", "y", "z"],
+  [BAND_HE]: ["j", "k", "l", "g"],
+};
+export const BAND_COLORS: Record<number, string> = { [BAND_H]: PAL["5"], [BAND_CH4]: PAL.T, [BAND_NH3]: PAL.y, [BAND_HE]: PAL.l };
+
+/** One chunk of the gas giant's cloud tops, streaked along the bands. */
+export function drawSky(chunk: Chunk, bandAt: (x: number, y: number) => number): HTMLCanvasElement {
+  const n = CH * T;
+  const cv = makeCanvas(n, n);
+  const ctx = cv.getContext("2d")!;
+  const img = ctx.createImageData(n, n);
+  const x0 = chunk.cx * CH, y0 = chunk.cy * CH;
+  for (let j = 0; j < CH; j++) {
+    for (let i = 0; i < CH; i++) {
+      const tx = x0 + i, ty = y0 + j;
+      const band = chunk.deposit[(j << 4) | i], up = bandAt(tx, ty - 1), down = bandAt(tx, ty + 1);
+      for (let py = 0; py < T; py++) {
+        for (let px = 0; px < T; px++) {
+          const wx = tx * T + px, wy = ty * T + py;
+          // Soft edges between bands: near the border some pixels take the neighbour's colours.
+          let b = band;
+          const h = hash(wx, wy, 23);
+          if (up !== band && py < 5 && h < (5 - py) / 10) b = up;
+          else if (down !== band && py > 10 && h < (py - 10) / 10) b = down;
+          const v = noise(wx / 60, wy / 7, 31) * 0.55 + noise(wx / 17, wy / 4, 37) * 0.3 + hash(wx, wy, 41) * 0.15;
+          const shade = SKY[b] ?? SKY[BAND_H];
+          const ch = shade[Math.max(0, Math.min(3, Math.floor((v - 0.2) * 6.5)))];
+          const c = RGB[ch], k = ((i * T + px) + (j * T + py) * n) * 4;
+          img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
         }
       }
     }

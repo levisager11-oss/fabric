@@ -1,11 +1,12 @@
 // The factory simulation. No DOM in here, so it runs in tests too.
 import {
-  ACHIEVEMENTS, AchievementId, B, BEACON_BONUS, BUILDINGS, BURNER_SECONDS, CRATE_CAP, DEPOSIT_ITEM, DEP_VENT,
-  DRIVER_RANGE, DX, DY, F, FUSION_RATE, HUB_POWER, I, ITEM_COUNT, ITEM_VALUE, Kind, LAUNCH_POINTS_PER_CORE,
-  OFFLINE_EFFICIENCY, PAD_CANISTERS, PAD_LAUNCH_TIME, PAD_POINTS, PIPE_CAP, REACTOR_COOLANT, RECIPES,
-  RECIPES_BY_MACHINE, ROD_SECONDS, TANK_CAP, TRACKS, TRACK_MAX, TURBINE_RATE, Track, UNLOCK_CLAIMS,
-  UNLOCK_RELOCATE, UNLOCK_UPGRADES, WELL_RATE, beaconsFor, claimCost, levelCores, levelGoal, opp, trackCost,
-  trackValue,
+  ACHIEVEMENTS, AchievementId, B, BAND_FLUID, BEACON_BONUS, BUILDINGS, BURNER_SECONDS, CRATE_CAP, DECK0, DECK1,
+  DEPOSIT_ITEM, DEP_VENT, DRIVER_RANGE, DX, DY, F, FUSION_RATE, HARVEST_RATE, HUB_POWER, I, ITEM_COUNT, ITEM_VALUE,
+  Kind, LAUNCH_POINTS_PER_CORE, MEGAS, MegaDef, OFFLINE_EFFICIENCY, PAD_CANISTERS, PAD_LAUNCH_TIME, PAD_POINTS,
+  DAILY_BONUS_MUL, DAILY_LEVEL, DAILY_TIME, PIPE_CAP, REACTOR_COOLANT, dailyBonus, dailySeed, RECIPES, RECIPES_BY_MACHINE, RING_VALUE, ROD_SECONDS, SKYNET_RATE, START_DECKS,
+  START_PLATES, STATION_BEACON_EVERY, STATION_REACH, Site, TANK_CAP, TRACKS, TRACK_MAX, TURBINE_RATE, Track,
+  UNLOCK_CLAIMS, UNLOCK_RELOCATE, UNLOCK_UPGRADES, WELL_RATE, beaconsFor, claimCost, levelCores, levelGoal, megaOf,
+  opp, trackCost, trackValue,
 } from "./defs";
 import { CH, HUB_X, HUB_Y, World, chunkKey, keyCX, keyCY, startChunks } from "./world";
 
@@ -50,7 +51,10 @@ export interface Shot { item: number; x0: number; y0: number; x1: number; y1: nu
 
 export type GameEvent =
   | "level" | "achievement" | "launch" | "upgrade" | "claim" | "best" | "change" | "craft" | "deliver"
-  | "shot" | "land" | "place" | "remove" | "core";
+  | "shot" | "land" | "place" | "remove" | "core" | "mega" | "over";
+
+/** How far a megaproject has come: the stage being built and what it has received for it. */
+export interface MegaState { stage: number; got: number[] }
 
 export interface SaveData {
   v: number;
@@ -76,6 +80,11 @@ export interface SaveData {
   pipes: number[][];
   floors: number[];
   rates: number[];
+  site?: Site;              // missing in saves from before the gas giant: an asteroid site
+  rockMax?: number;         // on the station: the highest asteroid level, which clears buildings there
+  mega?: Record<string, MegaState>;
+  daily?: number;           // a daily rush: its day
+  dayScore?: number;
 }
 
 export interface Away { seconds: number; gains: [number, number][] }
@@ -84,13 +93,15 @@ export interface Cell { ents: (Ent | null)[]; pipes: (Ent | null)[]; floor: Uint
 
 const TICKED: Partial<Record<Kind, boolean>> = {
   cross: true, splitter: true, sorter: true, drill: true, crafter: true, pad: true, burner: true, turbine: true,
-  fusion: true, well: true, crate: true, driver: true, catcher: true, scoop: true, reactor: true,
+  fusion: true, well: true, crate: true, driver: true, catcher: true, scoop: true, reactor: true, harvester: true,
 };
 const isPipe = (k: Kind) => k === "pipe" || k === "tank";
 const ti = (x: number, y: number) => ((y & 15) << 4) | (x & 15);
 
 export class Game {
   world: World;
+  readonly site: Site;
+  readonly giant: boolean;  // the gas giant station
   private cells = new Map<number, Cell>();
   ents: Ent[] = [];
   pipes: Ent[] = [];
@@ -120,6 +131,12 @@ export class Game {
   ach = new Set<string>();
   counts: number[] = BUILDINGS.map(() => 0);
   away: Away | null = null;
+  rockMax = 1;              // on the station: the highest level reached on an asteroid site
+  mega: Record<string, MegaState> = {};
+  daily = 0;                // a daily rush: the UTC day it belongs to (0: the player's own factory)
+  dayScore = 0;             // worth delivered during the rush
+  dayBonus = -1;            // the good that counts three times today
+  over = false;             // the rush has run out of time
 
   // Power, in kW.
   demand = 0;
@@ -143,11 +160,42 @@ export class Game {
 
   on: (ev: GameEvent, data?: unknown) => void = () => {};
 
-  constructor(seed = 0) {
-    this.world = new World(seed);
-    for (const k of startChunks()) this.claimed.add(k);
+  /** fresh: a new site (the station gets its first deck); false when a save is about to fill it. */
+  constructor(seed = 0, site: Site = "rock", fresh = true, spin = 0) {
+    this.site = site;
+    this.giant = site === "giant";
+    this.world = new World(seed, site, spin);
+    for (const k of startChunks(this.giant ? STATION_REACH : 1)) this.claimed.add(k);
+    if (this.giant && fresh) {
+      for (let y = DECK0; y <= DECK1; y++) for (let x = DECK0; x <= DECK1; x++) this.setFloor(x, y, true);
+      this.stock[I.deck_plate] = this.total[I.deck_plate] = START_PLATES;
+    }
     this.add(B.hub, HUB_X, HUB_Y, 0);
     this.applyUpgrades();
+  }
+
+  /** Today's rush: a fresh site that is the same for every player, everything up to level 10 cleared. */
+  static dailyRun(day: number): Game {
+    const g = new Game(dailySeed(day), "rock", true, day & 3);
+    g.daily = day;
+    g.maxLevel = DAILY_LEVEL;
+    g.dayBonus = dailyBonus(day);
+    return g;
+  }
+
+  /** Seconds left in a daily rush. */
+  get timeLeft(): number { return Math.max(0, DAILY_TIME - this.time); }
+
+  /** The floor that turns open space into ground: scaffolds on asteroids, decks on the station. */
+  get floorType(): number { return this.giant ? B.deck : B.scaffold; }
+
+  private setFloor(x: number, y: number, on: boolean): void {
+    const c = this.cell(x, y, true)!, k = chunkKey(x, y);
+    if ((c.floor[ti(x, y)] === 1) === on) return;
+    c.floor[ti(x, y)] = on ? 1 : 0;
+    if (on) this.floors.add(k); else this.floors.delete(k);
+    this.counts[this.floorType] += on ? 1 : -1;
+    this.dirty = true;
   }
 
   // ---------- Grid ----------
@@ -176,13 +224,30 @@ export class Game {
   isGround(x: number, y: number): boolean { return this.world.ground(x, y) || this.hasFloor(x, y); }
   isClaimed(x: number, y: number): boolean { return this.claimed.has(chunkKey(x >> 4, y >> 4)); }
   owned(x: number, y: number): boolean { return this.isClaimed(x, y) && this.isGround(x, y); }
-  unlocked(t: number): boolean { return BUILDINGS[t].unlock <= this.maxLevel; }
-  recipeUnlocked(r: number): boolean { return RECIPES[r].unlock <= this.maxLevel; }
+  /** The level that clears ordinary buildings here: the station follows the asteroid's progress. */
+  profileLevel(): number { return this.giant ? Math.max(this.rockMax, 1) : this.maxLevel; }
+  /** Whether a building can be built on this kind of site at all, locked or not. */
+  fits(t: number): boolean { const s = BUILDINGS[t].site; return !s || s === this.site; }
+  unlocked(t: number): boolean {
+    const def = BUILDINGS[t];
+    return this.fits(t) && def.unlock <= (def.site === "giant" ? this.maxLevel : this.profileLevel());
+  }
+  recipeUnlocked(r: number): boolean {
+    const rec = RECIPES[r];
+    if (rec.site && rec.site !== this.site) return false;
+    return rec.unlock <= (rec.site === "giant" ? this.maxLevel : this.profileLevel());
+  }
 
   canPlace(t: number, x: number, y: number): boolean {
     const def = BUILDINGS[t];
     if (!this.unlocked(t)) return false;
-    if (def.kind === "floor") return this.isClaimed(x, y) && !this.isGround(x, y);
+    if (def.kind === "floor") {
+      if (!this.isClaimed(x, y) || this.isGround(x, y)) return false;
+      // A deck costs a deck plate and has to join the station.
+      if (this.giant) return this.stock[I.deck_plate] >= 1 && [0, 1, 2, 3].some((d) => this.hasFloor(x + DX[d], y + DY[d]));
+      return true;
+    }
+    if (def.kind === "mega" && this.counts[t] > 0) return false; // one of each per site
     let deposits = 0;
     for (let j = 0; j < def.size; j++) {
       for (let i = 0; i < def.size; i++) {
@@ -207,6 +272,7 @@ export class Game {
     }
     if (def.kind === "drill" && deposits === 0) return false;
     if (def.kind === "well" && this.world.deposit(x, y) !== DEP_VENT) return false;
+    if (def.kind === "harvester" && BAND_FLUID[this.world.deposit(x, y)] === undefined) return false;
     return true;
   }
 
@@ -245,7 +311,8 @@ export class Game {
       }
       e.mult = Math.max(1, n) * (e.size > 1 ? 1.5 : 1);
     }
-    if (e.kind === "scoop") e.item = I.regolith;
+    if (e.kind === "scoop") e.item = t === B.skynet ? I.dust : I.regolith;
+    if (e.kind === "harvester") e.item = BAND_FLUID[this.world.deposit(x, y)] ?? F.hydrogen;
     if (e.kind === "crafter") this.setRecipe(e, this.defaultRecipe(t));
     if (e.kind === "pad" || e.kind === "burner" || e.kind === "reactor") e.inBuf = [0];
     if (layer) this.pdirty = true;
@@ -256,6 +323,8 @@ export class Game {
   private defaultRecipe(t: number): number {
     const last = this.lastRecipe[t];
     if (last >= 0 && this.recipeUnlocked(last)) return last;
+    // On the station a machine starts on what can be made there (a smelter on dust, not on iron ore).
+    if (this.giant) for (const r of RECIPES_BY_MACHINE[t]) if (RECIPES[r].site === "giant" && this.recipeUnlocked(r)) return r;
     for (const r of RECIPES_BY_MACHINE[t]) if (this.recipeUnlocked(r)) return r;
     return -1;
   }
@@ -264,9 +333,11 @@ export class Game {
     if (!this.canPlace(t, x, y)) return false;
     const def = BUILDINGS[t];
     if (def.kind === "floor") {
-      this.cell(x, y, true)!.floor[ti(x, y)] = 1;
-      this.floors.add(chunkKey(x, y));
-      this.counts[t]++;
+      this.setFloor(x, y, true);
+      if (this.giant) {
+        this.stock[I.deck_plate]--;
+        if (this.counts[B.deck] >= START_DECKS + 50) this.unlock("deck-50");
+      }
       this.on("place", { x, y, size: 1 });
       this.on("change");
       return true;
@@ -316,9 +387,8 @@ export class Game {
     const p = this.pipeAt(x, y);
     if (p) return this.remove(p);
     if (this.hasFloor(x, y)) {
-      this.cell(x, y, true)!.floor[ti(x, y)] = 0;
-      this.floors.delete(chunkKey(x, y));
-      this.counts[B.scaffold]--;
+      this.setFloor(x, y, false);
+      if (this.giant) this.stock[I.deck_plate]++; // the plate comes back
       this.on("remove", { x, y, size: 1 });
       return true;
     }
@@ -378,7 +448,7 @@ export class Game {
   }
 
   usesFluid(e: Ent): boolean {
-    if (e.kind === "well" || e.kind === "turbine" || e.kind === "fusion" || e.kind === "reactor") return true;
+    if (e.kind === "well" || e.kind === "harvester" || e.kind === "turbine" || e.kind === "fusion" || e.kind === "reactor") return true;
     if (e.kind !== "crafter" || e.recipe < 0) return false;
     const r = RECIPES[e.recipe];
     return r.fin.length > 0 || !!r.fout;
@@ -535,7 +605,9 @@ export class Game {
         e.n++;
         return true;
       case "trash": return true;
+      case "mega": return this.megaTake(e, item);
       case "hub":
+        if (this.daily) this.dayScore += ITEM_VALUE[item] * (item === this.dayBonus ? DAILY_BONUS_MUL : 1);
         this.stock[item] += this.valueMul;
         this.total[item] += this.valueMul;
         this.itemRing[this.sec * ITEM_COUNT + item] += this.valueMul;
@@ -701,7 +773,7 @@ export class Game {
         e.active = e.out < DRILL_BUF;
         if (e.active) {
           this.demandAcc += BUILDINGS[e.t].power;
-          e.prog += dt * (e.kind === "scoop" ? SCOOP_RATE : DRILL_RATE * e.mult) * this.drillMul * this.sat;
+          e.prog += dt * (e.t === B.skynet ? SKYNET_RATE : e.kind === "scoop" ? SCOOP_RATE : DRILL_RATE * e.mult) * this.drillMul * this.sat;
           if (e.prog >= 1) { e.prog -= 1; e.out++; }
         }
         if (e.out > 0 && this.pushOut(e, e.item)) e.out--;
@@ -726,13 +798,13 @@ export class Game {
       case "catcher":
         if (e.q.length && this.pushOut(e, e.q[0])) e.q.shift();
         break;
-      case "well": {
+      case "well": case "harvester": {
         e.active = e.fout < 40;
         if (e.active) {
           this.demandAcc += BUILDINGS[e.t].power;
-          e.fout += WELL_RATE * dt * this.sat * this.drillMul;
+          e.fout += (e.kind === "well" ? WELL_RATE : HARVEST_RATE) * dt * this.sat * this.drillMul * this.gasMul;
         }
-        if (e.fout > 0) e.fout -= this.push(e, F.helium, e.fout);
+        if (e.fout > 0) e.fout -= this.push(e, e.kind === "well" ? F.helium : e.item, e.fout);
         break;
       }
       case "burner":
@@ -766,8 +838,10 @@ export class Game {
       }
       case "pad":
         if (e.launchT < 0) {
-          if (e.a >= 0 && e.inBuf[0] >= PAD_CANISTERS) {
-            e.inBuf[0] -= PAD_CANISTERS;
+          // With the space elevator standing, payloads ride up the tether: no fuel needed.
+          const fuel = this.done("elevator") ? 0 : PAD_CANISTERS;
+          if (e.a >= 0 && e.inBuf[0] >= fuel) {
+            e.inBuf[0] -= fuel;
             e.b = e.a;
             e.a = -1;
             e.launchT = 0;
@@ -777,7 +851,7 @@ export class Game {
           if (e.launchT >= PAD_LAUNCH_TIME) {
             e.launchT = -1;
             this.launches++;
-            this.launchPts += PAD_POINTS[e.b] ?? 1;
+            this.launchPts += (PAD_POINTS[e.b] ?? 1) * (this.done("elevator") ? 2 : 1);
             while (this.launchPts >= LAUNCH_POINTS_PER_CORE) { this.launchPts -= LAUNCH_POINTS_PER_CORE; this.cores++; this.on("core"); }
             this.on("launch", e);
             if (this.launches === 1) this.unlock("first-launch");
@@ -820,6 +894,7 @@ export class Game {
           e.fout += r.fout[1];
           if (r.fout[0] === F.water && !this.ach.has("plumber")) this.unlock("plumber");
         }
+        if (r.out && r.out[0] === I.metallic && !this.ach.has("metallic")) this.unlock("metallic");
         this.on("craft", e);
       }
     }
@@ -829,12 +904,16 @@ export class Game {
 
   // ---------- Main step ----------
   tick(dt: number): void {
+    if (this.daily && this.time >= DAILY_TIME) {
+      if (!this.over) { this.over = true; this.unlock("daily"); this.on("over", Math.round(this.dayScore)); }
+      return;
+    }
     if (this.dirty || this.pdirty) this.rebuild();
     this.time += dt;
     this.ranFor += dt;
 
     // Power from what ran during the last step.
-    const passive = (HUB_POWER + this.counts[B.solar] * BUILDINGS[B.solar].power) * this.powerMul;
+    const passive = (HUB_POWER + this.counts[B.solar] * BUILDINGS[B.solar].power + this.counts[B.wind] * BUILDINGS[B.wind].power) * this.powerMul;
     const fuelCap = this.fuelCapAcc;
     this.demand = this.demandAcc;
     this.supply = passive + fuelCap;
@@ -899,19 +978,67 @@ export class Game {
   }
 
   private checkLevel(): void {
-    const goal = levelGoal(this.level);
+    if (this.daily) return; // the rush has no orders: everything delivered counts
+    const goal = levelGoal(this.level, this.site);
     if (!this.has(goal.need)) return;
     this.pay(goal.need);
     const gained = levelCores(this.level);
     this.cores += gained;
     this.level++;
-    if (this.level > this.maxLevel) this.maxLevel = this.level;
-    for (const n of [10, 20, 30, 50]) if (this.maxLevel >= n) this.unlock(("level-" + n) as AchievementId);
-    this.on("level", { level: this.level, cores: gained });
+    const first = this.level > this.maxLevel;
+    if (first) this.maxLevel = this.level;
+    let beacon = false;
+    if (this.giant) {
+      // Every fifth station order pays a beacon, which speeds up every site for good.
+      if (first && (this.level - 1) % STATION_BEACON_EVERY === 0) { this.beacons++; beacon = true; this.applyUpgrades(); }
+      if (this.maxLevel >= 10) this.unlock("station-10");
+    } else for (const n of [10, 20, 30, 50]) if (this.maxLevel >= n) this.unlock(("level-" + n) as AchievementId);
+    this.on("level", { level: this.level, cores: gained, beacon });
+  }
+
+  // ---------- Megaprojects ----------
+  megaState(id: string): MegaState {
+    let m = this.mega[id];
+    if (!m) {
+      const def = MEGAS.find((d) => d.id === id)!;
+      m = this.mega[id] = { stage: 0, got: def.stages[0].need.map(() => 0) };
+    }
+    return m;
+  }
+
+  /** Whether a megaproject has been finished (here or on a site left behind). */
+  done(id: string): boolean {
+    const def = MEGAS.find((d) => d.id === id)!;
+    return (this.mega[id]?.stage ?? 0) >= def.stages.length;
+  }
+
+  private megaTake(e: Ent, item: number): boolean {
+    const def = megaOf(e.t), m = this.megaState(def.id), st = def.stages[m.stage];
+    if (!st) return false;
+    const i = st.need.findIndex(([it]) => it === item);
+    if (i < 0 || m.got[i] >= st.need[i][1]) return false;
+    m.got[i]++;
+    if (st.need.every(([, n], j) => m.got[j] >= n)) this.megaStage(def, m, e);
+    return true;
+  }
+
+  private megaStage(def: MegaDef, m: MegaState, e: Ent): void {
+    const st = def.stages[m.stage];
+    this.cores += st.cores;
+    m.stage++;
+    const next = def.stages[m.stage];
+    m.got = next ? next.need.map(() => 0) : [];
+    this.unlock("mega-stage");
+    if (!next) {
+      this.beacons += def.beacons;
+      this.unlock(def.id as AchievementId);
+    }
+    this.applyUpgrades();
+    this.on("mega", { e, id: def.id, stage: m.stage, done: !next, cores: st.cores });
   }
 
   canBuy(track: Track): "ready" | "poor" | "max" | "locked" {
-    if (this.maxLevel < UNLOCK_UPGRADES) return "locked";
+    if (this.maxLevel < UNLOCK_UPGRADES || this.daily) return "locked";
     const max = TRACK_MAX[track];
     if (max !== undefined && this.tiers[track] >= max) return "max";
     return this.cores >= trackCost(this.tiers[track]) ? "ready" : "poor";
@@ -927,17 +1054,21 @@ export class Game {
     return true;
   }
 
+  private gasMul = 1;
+
   private applyUpgrades(): void {
     const perm = 1 + this.beacons * BEACON_BONUS;
     this.beltSpeed = trackValue("belt", this.tiers.belt);
     this.drillMul = trackValue("drill", this.tiers.drill) * perm;
     this.craftMul = trackValue("craft", this.tiers.craft) * perm;
     this.powerMul = trackValue("power", this.tiers.power);
-    this.valueMul = trackValue("value", this.tiers.value);
+    this.valueMul = trackValue("value", this.tiers.value) * (this.done("ring") ? RING_VALUE : 1);
+    this.gasMul = this.done("lifter") ? 2 : 1;
   }
 
   claimState(key: number): "owned" | "far" | "locked" | "ready" | "poor" {
     if (this.claimed.has(key)) return "owned";
+    if (this.giant) return "far"; // the station grows by decks, not by claims
     const cx = keyCX(key), cy = keyCY(key);
     let near = false;
     for (let d = 0; d < 4; d++) if (this.claimed.has(chunkKey(cx + DX[d], cy + DY[d]))) near = true;
@@ -957,7 +1088,7 @@ export class Game {
     return true;
   }
 
-  canRelocate(): boolean { return this.level >= UNLOCK_RELOCATE; }
+  canRelocate(): boolean { return !this.giant && !this.daily && this.level >= UNLOCK_RELOCATE; }
 
   /** Leaves this site for a fresh one. Beacons, records and blueprints come along; the factory does not. */
   relocate(): Game {
@@ -970,13 +1101,31 @@ export class Game {
     g.launches = this.launches;
     g.ach = new Set(this.ach);
     g.lastRecipe = this.lastRecipe.slice();
+    g.mega = JSON.parse(JSON.stringify(this.mega));
     g.applyUpgrades();
     g.on = this.on;
     g.unlock("relocate");
     return g;
   }
 
-  private unlock(id: AchievementId): void {
+  /**
+   * Takes over what belongs to the player rather than to a site from the site just left: achievements,
+   * beacons, records, megaprojects and the asteroid's progress. Used when travelling between the asteroid
+   * and the station.
+   */
+  shareFrom(o: Game): void {
+    for (const a of o.ach) this.ach.add(a);
+    this.beacons = o.beacons;
+    this.relocations = o.relocations;
+    this.launches = o.launches;
+    this.bestOutput = Math.max(this.bestOutput, o.bestOutput);
+    this.time = Math.max(this.time, o.time);
+    this.mega = JSON.parse(JSON.stringify(o.mega));
+    this.rockMax = o.giant ? o.rockMax : o.maxLevel;
+    this.applyUpgrades();
+  }
+
+  unlock(id: AchievementId): void {
     if (this.ach.has(id)) return;
     this.ach.add(id);
     this.on("achievement", id);
@@ -1014,12 +1163,24 @@ export class Game {
       lastRecipe: this.lastRecipe.slice(), ach: [...this.ach], ents,
       pipes: this.pipes.map((p) => [p.t, p.x, p.y, p.fluid, Math.round(p.amt)]),
       floors: [...this.floors], rates,
+      site: this.site, rockMax: this.rockMax, mega: this.mega,
+      ...(this.daily ? { daily: this.daily, dayScore: Math.round(this.dayScore * 10) / 10 } : {}),
     };
   }
 
   static load(d: SaveData, now: number): Game {
     const num = (v: unknown, def = 0) => (typeof v === "number" && isFinite(v) ? v : def);
-    const g = new Game(num(d.seed));
+    const day = Math.max(0, Math.floor(num(d.daily)));
+    const g = day ? Game.dailyRun(day) : new Game(num(d.seed), d.site === "giant" ? "giant" : "rock", false);
+    if (day) { g.dayScore = Math.max(0, num(d.dayScore)); g.over = num(d.time) >= DAILY_TIME; }
+    g.rockMax = Math.max(1, num(d.rockMax, 1));
+    for (const def of MEGAS) {
+      const m = d.mega?.[def.id];
+      if (!m) continue;
+      const stage = Math.min(def.stages.length, Math.max(0, Math.floor(num(m.stage))));
+      const need = def.stages[stage]?.need ?? [];
+      g.mega[def.id] = { stage, got: need.map(([, n], i) => Math.min(n, Math.max(0, Math.floor(num(m.got?.[i]))))) };
+    }
     g.time = num(d.time);
     for (let i = 0; i < ITEM_COUNT; i++) { g.stock[i] = num(d.stock?.[i]); g.total[i] = num(d.total?.[i]); }
     g.level = Math.max(1, num(d.level, 1));
@@ -1035,12 +1196,7 @@ export class Game {
     g.launchPts = num(d.launchPts);
     g.bestOutput = num(d.bestOutput);
     for (const a of d.ach ?? []) if ((ACHIEVEMENTS as readonly string[]).includes(a)) g.ach.add(a);
-    for (const k of d.floors ?? []) {
-      const x = keyCX(k), y = keyCY(k);
-      g.cell(x, y, true)!.floor[ti(x, y)] = 1;
-      g.floors.add(k);
-      g.counts[B.scaffold]++;
-    }
+    for (const k of d.floors ?? []) if (typeof k === "number") g.setFloor(keyCX(k), keyCY(k), true);
     for (const row of d.ents ?? []) {
       const [t, x, y, dir] = row;
       const def = BUILDINGS[t];
@@ -1083,7 +1239,7 @@ export class Game {
     g.savedRates = (d.rates ?? []).map((r) => num(r));
     const cap = trackValue("offline", g.tiers.offline) * 3600;
     const seconds = Math.min(cap, Math.max(0, (now - num(d.savedAt, now)) / 1000));
-    if (seconds >= 60 && g.savedRates.length) {
+    if (seconds >= 60 && g.savedRates.length && !g.daily) {
       const gains: [number, number][] = [];
       for (let i = 0; i < ITEM_COUNT; i++) {
         const n = Math.floor((g.savedRates[i] ?? 0) * (seconds / 60) * OFFLINE_EFFICIENCY);
