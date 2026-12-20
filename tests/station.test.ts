@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BAND_CH4, BAND_H, BAND_HE, BAND_NH3, B, DAILY_TIME, DECK0, DECK1, F, I, ITEM_VALUE, MEGAS, RECIPES, START_DECKS,
-  START_PLATES, dailyBonus, utcDay,
+  START_PLATES, STATION_REACH, dailyBonus, utcDay,
 } from "../src/defs";
 import { Ent, Game } from "../src/sim";
 import { capture, decode, encode, paste, rotate } from "../src/blueprint";
@@ -30,11 +30,15 @@ describe("gas giant station", () => {
     }
     expect([...bands].sort()).toEqual([BAND_H, BAND_CH4, BAND_NH3].sort());
     expect(g.isGround(DECK1 + 1, 8)).toBe(false);
-    // Helium-3 only far out.
-    let he = 0;
-    for (let y = -120; y < 120; y++) if (bandAt(8, y, 0) === BAND_HE) he++;
-    expect(he).toBeGreaterThan(0);
-    for (let y = -20; y < 30; y++) expect(bandAt(8, y, 0)).not.toBe(BAND_HE);
+    // Helium-3 only far out, but within reach both north and south, all along the station.
+    for (let x = -70; x <= 90; x += 5) {
+      let north = 0, south = 0;
+      for (let y = -STATION_REACH * 16; y < 0; y++) if (bandAt(x, y, 0) === BAND_HE) north++;
+      for (let y = 16; y < (STATION_REACH + 1) * 16; y++) if (bandAt(x, y, 0) === BAND_HE) south++;
+      expect(north).toBeGreaterThan(3);
+      expect(south).toBeGreaterThan(3);
+      for (let y = -20; y < 30; y++) expect(bandAt(x, y, 0)).not.toBe(BAND_HE);
+    }
   });
 
   it("keeps asteroid buildings off the station and station buildings off asteroids", () => {

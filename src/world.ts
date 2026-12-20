@@ -49,6 +49,8 @@ export function bandAt(x: number, y: number, seed: number): number {
   const yy = y + (noise(x / 13, 0.5, s) - 0.5) * amp + (noise(x / 5, 3.5, s + 1) - 0.5) * 1.5;
   if (yy > 0.5 && yy < 17) return yy < 6 ? BAND_CH4 : yy < 11.5 ? BAND_H : BAND_NH3;
   const k = Math.floor((yy - 0.5) / 6);
+  // Helium-3 lies about thirty tiles out to the north and to the south (always within reach), and here and there further.
+  if (k === -6 || k === 6) return BAND_HE;
   const far = Math.abs(k) >= 5;
   const r = hash(k, 1, s);
   if (far && r < 0.3) return BAND_HE;
