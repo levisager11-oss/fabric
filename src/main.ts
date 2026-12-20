@@ -3,19 +3,27 @@ import "@fontsource/vt323/400.css";
 import "@fontsource/silkscreen/400.css";
 import "@fontsource/silkscreen/700.css";
 import "./style.css";
-import { B, BUILDINGS, DX, DY, GAME_TITLE, RECIPES } from "./defs";
+import { B, BUILDINGS, DX, DY, GAME_TITLE, I, RECIPES, Site, UNLOCK_STATION, utcDay } from "./defs";
 import { Lang, detectLang, setLang, t } from "./i18n";
-import { DIRLESS, Renderer, TOOL_ERASE, TOOL_NONE, View } from "./render";
+import { DIRLESS, Renderer, TOOL_ERASE, TOOL_NONE, TOOL_PASTE, TOOL_SELECT, View } from "./render";
 import { Ent, Game, GameEvent, SaveData } from "./sim";
 import { chunkKey } from "./world";
 import { guide } from "./guide";
 import { AppApi, UI } from "./ui";
 import { setSound, sfx, unlockAudio } from "./audio";
-import { toki } from "./toki";
+import { errCode, toki } from "./toki";
+import { Blueprint, capture, decode, paste, rotate as turnPlan } from "./blueprint";
+import { Plans } from "./plans";
 
-const SAVE_KEY = "fabric-save";
+const SAVE_KEY = "fabric-save";        // the asteroid site
+const STATION_KEY = "fabric-station";  // the gas giant station
+const DAILY_KEY = "fabric-daily";      // today's rush: { day, best, run }
 const SET_KEY = "fabric-settings";
 const STEP = 1 / 60;
+const TUT_STEPS: Record<string, number> = { "tut.1": 1, "tut.2": 2, "tut.3": 3, "tut.4": 4, "tut.5": 4 };
+const TUT_EVENTS = ["", "tut-drill", "tut-belt", "tut-smelter"];
+
+interface DailyFile { day: number; best: number; run: SaveData | null }
 
 interface Stroke { x: number; y: number; pre: boolean; inDir: number; n: number }
 
@@ -23,9 +31,15 @@ class App implements AppApi {
   game!: Game;
   r: Renderer;
   ui: UI;
-  view: View = { tool: TOOL_NONE, dir: 1, hover: null, sel: null, guide: null };
-  settings: { sound: boolean; lang: Lang } = { sound: true, lang: detectLang() };
+  view: View = { tool: TOOL_NONE, dir: 1, hover: null, sel: null, guide: null, paste: null, area: null };
+  settings: { sound: boolean; lang: Lang; at: Site } = { sound: true, lang: detectLang(), at: "rock" };
+  plans: Plans;
   get atlas() { return this.r.atlas; }
+  /** The player's own factory while a daily rush is being played. */
+  private home: Game | null = null;
+  private tutStep = 0;
+  private usedFromToki = false;
+  private pending: string | null = null; // a creation Toki opened the game with, shown once play begins
 
   private canvas = document.getElementById("c") as HTMLCanvasElement;
   private pointers = new Map<number, { x: number; y: number }>();
@@ -54,6 +68,7 @@ class App implements AppApi {
       if (s && typeof s === "object") {
         if (typeof s.sound === "boolean") this.settings.sound = s.sound;
         if (s.lang === "de" || s.lang === "en") this.settings.lang = s.lang;
+        if (s.at === "giant") this.settings.at = "giant";
       }
     } catch { /* default settings */ }
     setLang(this.settings.lang);
@@ -63,10 +78,14 @@ class App implements AppApi {
 
     this.loadGame();
     this.r = new Renderer(this.canvas);
+    this.plans = new Plans(() => this.r.atlas);
     this.resetCamera();
     this.ui = new UI(this);
     this.bindInput();
     for (const id of this.game.ach) toki.achievement(id);
+    try { this.plans.inToki = !!(window as unknown as { toki?: object }).toki && window.parent !== window; } catch { /* cross-origin parent: in Toki */ this.plans.inToki = true; }
+    toki.onShare((st) => { this.plans.shareState = st; this.ui.plansChanged(); });
+    toki.onCreation((id) => { if (this.started) this.openCreation(id); else this.pending = id; });
 
     window.addEventListener("resize", () => this.r.resize());
     document.addEventListener("visibilitychange", () => { if (document.hidden) this.save(); else this.last = 0; });
@@ -78,11 +97,15 @@ class App implements AppApi {
   // ---------- Game state ----------
   private loadGame(): void {
     let game: Game | null = null;
-    try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (raw) game = Game.load(JSON.parse(raw) as SaveData, Date.now());
-    } catch { game = null; }
+    for (const key of this.settings.at === "giant" ? [STATION_KEY, SAVE_KEY] : [SAVE_KEY]) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw) game = Game.load(JSON.parse(raw) as SaveData, Date.now());
+      } catch { game = null; }
+      if (game) break;
+    }
     this.game = game ?? new Game();
+    this.settings.at = this.game.site;
     this.hook();
   }
 
@@ -119,18 +142,43 @@ class App implements AppApi {
       case "shot": sfx("shot"); break;
       case "land": { const e = data as Ent; r.burst(e.x + 0.5, e.y + 0.5, "o7", 3, 22); sfx("land"); break; }
       case "level": {
-        const d = data as { level: number; cores: number };
+        const d = data as { level: number; cores: number; beacon: boolean };
         const hub = g.hubEnt();
         sfx("level");
         r.shakeBy(5); r.flashBy(0.5);
         r.ring(hub.x + 1.5, hub.y + 1.5, 90, "g"); r.ring(hub.x + 1.5, hub.y + 1.5, 50, "f");
         r.burst(hub.x + 1.5, hub.y + 1.5, "fgo7e", 60, 90, 60);
-        this.ui.levelUp(d.level, d.cores);
-        toki.score(g.maxLevel);
+        this.ui.levelUp(d.level, d.cores, d.beacon);
+        const first = d.level === g.maxLevel;
+        if (g.giant) {
+          toki.score(g.maxLevel, "station");
+          if (first && d.level === 5) toki.event("station-5");
+        } else {
+          toki.score(g.maxLevel);
+          if (first && [2, 5, 10, 15, 20].includes(d.level)) toki.event("level-" + d.level);
+        }
+        if (d.beacon) toki.score(g.beacons, "beacons");
         this.save();
         break;
       }
-      case "achievement": toki.achievement(data as string); break;
+      case "mega": {
+        const d = data as { e: Ent; id: string; stage: number; done: boolean; cores: number };
+        const cx = d.e.x + 2, cy = d.e.y + 2;
+        sfx("mega");
+        r.shakeBy(7); r.flashBy(0.7);
+        r.ring(cx, cy, 120, "o"); r.ring(cx, cy, 70, "g");
+        r.burst(cx, cy, "fgo7er", 90, 110, 70);
+        this.ui.megaStage(d.id, d.stage, d.done, d.cores);
+        toki.event("mega-stage");
+        if (d.done) { toki.event("mega-done"); toki.score(g.beacons, "beacons"); }
+        this.save();
+        break;
+      }
+      case "over": this.dailyOver(data as number); break;
+      case "achievement":
+        toki.achievement(data as string);
+        if (data === "first-delivery") toki.event("first-delivery");
+        break;
       case "launch": {
         r.addRocket(data as Ent);
         r.shakeBy(3);
@@ -157,7 +205,18 @@ class App implements AppApi {
   }
 
   save(): void {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.game.serialize(Date.now()))); } catch { /* storage full or blocked */ }
+    const g = this.game;
+    try {
+      if (g.daily) {
+        const f = this.dailyFile();
+        f.run = g.over ? null : g.serialize(Date.now());
+        localStorage.setItem(DAILY_KEY, JSON.stringify(f));
+      } else localStorage.setItem(g.giant ? STATION_KEY : SAVE_KEY, JSON.stringify(g.serialize(Date.now())));
+    } catch { /* storage full or blocked */ }
+  }
+
+  private storeSettings(): void {
+    try { localStorage.setItem(SET_KEY, JSON.stringify(this.settings)); } catch { /* blocked */ }
   }
 
   private swapGame(g: Game): void {
@@ -165,6 +224,7 @@ class App implements AppApi {
     this.hook();
     this.view.sel = null;
     this.view.tool = TOOL_NONE;
+    this.view.paste = null;
     this.ui.close();
     this.ui.syncTool();
     this.ui.renderAll();
@@ -173,7 +233,10 @@ class App implements AppApi {
   }
 
   reset(): void {
-    try { localStorage.removeItem(SAVE_KEY); } catch { /* blocked */ }
+    for (const k of [SAVE_KEY, STATION_KEY, DAILY_KEY]) try { localStorage.removeItem(k); } catch { /* blocked */ }
+    this.home = null;
+    this.settings.at = "rock";
+    this.storeSettings();
     this.swapGame(new Game());
   }
 
@@ -182,13 +245,97 @@ class App implements AppApi {
     this.swapGame(this.game.relocate());
     this.r.flashBy(0.9);
     sfx("claim");
+    toki.event("relocated");
+    toki.score(this.game.beacons, "beacons");
+  }
+
+  /** The highest level reached on an asteroid site, which clears the station. */
+  rockLevel(): number {
+    const g = this.home ?? this.game;
+    return g.giant ? g.rockMax : g.maxLevel;
+  }
+
+  /** Leaves this site for the other one. The site left behind keeps delivering, as when the game is closed. */
+  travel(to: Site): void {
+    const cur = this.game;
+    if (cur.daily || cur.site === to || (to === "giant" && this.rockLevel() < UNLOCK_STATION)) return;
+    this.save();
+    let next: Game | null = null;
+    try {
+      const raw = localStorage.getItem(to === "giant" ? STATION_KEY : SAVE_KEY);
+      if (raw) next = Game.load(JSON.parse(raw) as SaveData, Date.now());
+    } catch { next = null; }
+    const first = !next;
+    next ??= to === "giant" ? new Game(0, "giant") : new Game();
+    next.shareFrom(cur);
+    this.settings.at = to;
+    this.storeSettings();
+    this.swapGame(next);
+    this.r.flashBy(0.9);
+    sfx("warp");
+    if (to === "giant") {
+      next.unlock("station");
+      if (first) toki.event("station-reached");
+    }
+    if (next.away) { this.ui.awayReport(next.away, to); next.away = null; }
+  }
+
+  // ---------- The daily rush ----------
+  private dailyFile(): DailyFile {
+    const day = utcDay(Date.now());
+    try {
+      const f = JSON.parse(localStorage.getItem(DAILY_KEY) || "null") as DailyFile | null;
+      if (f && f.day === day) return { day, best: Number(f.best) || 0, run: f.run ?? null };
+    } catch { /* nothing kept */ }
+    return { day, best: 0, run: null };
+  }
+
+  dailyInfo(): { day: number; best: number; resume: boolean } {
+    const f = this.dailyFile();
+    return { day: f.day, best: f.best, resume: !!f.run };
+  }
+
+  startDaily(): void {
+    if (this.game.daily) return;
+    this.save();
+    const f = this.dailyFile();
+    let g: Game | null = null;
+    if (f.run) try { g = Game.load(f.run, Date.now()); } catch { g = null; }
+    if (!g || g.daily !== f.day || g.over) g = Game.dailyRun(f.day);
+    for (const a of this.game.ach) g.ach.add(a);
+    this.home = this.game;
+    this.swapGame(g);
+    this.r.flashBy(0.9);
+    sfx("warp");
+    toki.event("daily-played");
+  }
+
+  leaveDaily(): void {
+    const run = this.game, home = this.home;
+    if (!run.daily || !home) return;
+    this.save();
+    for (const a of run.ach) home.ach.add(a);
+    this.home = null;
+    this.swapGame(home);
+    if (run.over) this.ui.close();
+  }
+
+  private dailyOver(score: number): void {
+    const f = this.dailyFile();
+    const best = Math.max(f.best, score);
+    try { localStorage.setItem(DAILY_KEY, JSON.stringify({ day: f.day, best, run: null })); } catch { /* blocked */ }
+    toki.score(score, "daily");
+    toki.event("daily-finished");
+    sfx("level");
+    this.r.flashBy(0.6);
+    this.ui.dailyResult(score, best);
   }
 
   applySettings(): void {
     setLang(this.settings.lang);
     setSound(this.settings.sound);
     document.documentElement.lang = this.settings.lang;
-    try { localStorage.setItem(SET_KEY, JSON.stringify(this.settings)); } catch { /* blocked */ }
+    this.storeSettings();
     if (this.settings.sound) unlockAudio();
     this.ui.renderAll();
   }
@@ -198,7 +345,52 @@ class App implements AppApi {
     this.started = true;
     unlockAudio();
     sfx("unlock");
-    if (this.game.away) { this.ui.awayReport(this.game.away); this.game.away = null; }
+    const g = this.game;
+    if (!g.giant && g.time < 1 && g.maxLevel === 1) toki.event("game-started");
+    if (g.beacons > 0) toki.score(g.beacons, "beacons");
+    if (g.giant) toki.score(g.maxLevel, "station");
+    if (g.away) { this.ui.awayReport(g.away, g.site); g.away = null; }
+    if (this.pending) { this.openCreation(this.pending); this.pending = null; }
+  }
+
+  // ---------- Blueprints ----------
+  startSelect(): void { this.setTool(TOOL_SELECT); }
+
+  startPaste(bp: Blueprint, name: string, from: string | null, saved: string | null): void {
+    this.view.paste = { bp, name, from, saved };
+    this.setTool(TOOL_PASTE);
+  }
+
+  private finishSelect(): void {
+    const a = this.view.area;
+    this.view.area = null;
+    if (!a) return;
+    const bp = capture(this.game, a.x0, a.y0, a.x1, a.y1);
+    if (!bp) { sfx("error"); this.ui.toast(t("bp.nothing")); return; }
+    sfx("unlock");
+    this.ui.openBlueprint(bp);
+  }
+
+  private pasteAt(x: number, y: number): void {
+    const p = this.view.paste;
+    if (!p) return;
+    const r = paste(this.game, p.bp, x, y);
+    if (!r.placed) { sfx("error"); this.ui.toast(t("bp.none")); return; }
+    sfx("paste");
+    this.r.flashBy(0.15);
+    this.ui.toast(t(r.placed < r.total ? "bp.some" : "bp.all", { n: r.placed, m: r.total }), r.placed === r.total);
+    if (p.from && !this.usedFromToki) { this.usedFromToki = true; toki.event("blueprint-used"); }
+  }
+
+  /** Opens a blueprint published on Toki and takes it in hand. */
+  openCreation(id: string): void {
+    toki.creation(id).then((c) => {
+      const bp = decode(c.data);
+      if (!bp) { this.ui.toast(t("bp.bad")); return; }
+      this.ui.close();
+      this.startPaste(bp, c.name, c.mine ? null : c.id, null);
+      this.ui.toast(t("bp.inHand", { name: c.name, by: c.by }), true);
+    }).catch((e) => this.ui.toast(this.ui.tokiError(errCode(e))));
   }
 
   private resetCamera(): void {
@@ -223,7 +415,8 @@ class App implements AppApi {
 
   rotate(): void {
     const sel = this.view.sel;
-    if (sel) this.game.rotate(sel);
+    if (this.view.tool === TOOL_PASTE && this.view.paste) this.view.paste.bp = turnPlan(this.view.paste.bp, 1);
+    else if (sel) this.game.rotate(sel);
     else this.view.dir = (this.view.dir + 1) & 3;
     sfx("rotate");
     this.ui.syncDir();
@@ -271,11 +464,14 @@ class App implements AppApi {
     const kind = BUILDINGS[tool].kind;
     sfx("error");
     let why = "ui.notHere";
-    if (!g.isClaimed(x, y)) why = "ui.notClaimed";
+    if (!g.isClaimed(x, y)) why = g.giant ? "ui.tooFar" : "ui.notClaimed";
+    else if (g.giant && kind !== "floor" && !g.isGround(x, y)) why = "ui.noDeck";
     else if (there || g.pipeAt(x, y)) why = "ui.occupied";
+    else if (kind === "floor" && g.giant) why = g.isGround(x, y) ? "ui.needSpace" : g.stock[I.deck_plate] >= 1 ? "ui.needDeck" : "ui.needPlate";
     else if (kind === "floor") why = "ui.needSpace";
     else if (kind === "drill" && !there && g.isGround(x, y)) why = "ui.needDeposit";
     else if (kind === "well" && !there && g.isGround(x, y)) why = "ui.needVent";
+    else if (kind === "mega" && g.counts[tool] > 0) why = "ui.oneMega";
     this.ui.toast(t(why));
     return false;
   }
@@ -290,6 +486,8 @@ class App implements AppApi {
     const g = this.game, v = this.view;
     this.stroke = { x, y, pre: false, inDir: -1, n: 0 };
     if (v.tool === TOOL_ERASE) return this.erase(x, y);
+    if (v.tool === TOOL_PASTE) return this.pasteAt(x, y);
+    if (v.tool === TOOL_SELECT) { v.area = { x0: x, y0: y, x1: x, y1: y }; return; }
     if (v.tool === B.belt) {
       const cur = g.at(x, y);
       this.stroke.pre = !!cur && cur.kind === "belt";
@@ -308,6 +506,7 @@ class App implements AppApi {
     const s = this.stroke;
     if (!s) return;
     const g = this.game, v = this.view;
+    if (v.tool === TOOL_SELECT) { if (v.area) { v.area.x1 = x; v.area.y1 = y; } return; }
     let guard = 0;
     while ((s.x !== x || s.y !== y) && guard++ < 300) {
       const dx = x - s.x, dy = y - s.y;
@@ -347,8 +546,10 @@ class App implements AppApi {
   // ---------- Input ----------
   private tileAt(sx: number, sy: number): [number, number] {
     const [wx, wy] = this.r.toWorld(sx, sy);
-    const size = this.view.tool >= 0 ? BUILDINGS[this.view.tool].size : 1;
-    return [Math.floor(wx - (size - 1) / 2), Math.floor(wy - (size - 1) / 2)];
+    const p = this.view.tool === TOOL_PASTE ? this.view.paste : null;
+    const sw = p ? p.bp.w : this.view.tool >= 0 ? BUILDINGS[this.view.tool].size : 1;
+    const sh = p ? p.bp.h : sw;
+    return [Math.floor(wx - (sw - 1) / 2), Math.floor(wy - (sh - 1) / 2)];
   }
 
   private bindInput(): void {
@@ -414,7 +615,7 @@ class App implements AppApi {
       if (this.mode === "aim") {
         const [tx, ty] = this.tileAt(p.x, p.y);
         const tool = this.view.tool;
-        if (this.moved && (tool === TOOL_ERASE || (tool >= 0 && BUILDINGS[tool].drag))) {
+        if (this.moved && (tool === TOOL_ERASE || tool === TOOL_SELECT || (tool >= 0 && BUILDINGS[tool].drag))) {
           // A line tool: build from where the finger went down to where it is now.
           this.mode = "stroke";
           this.strokeStart(this.aimAt.x, this.aimAt.y);
@@ -472,6 +673,8 @@ class App implements AppApi {
         }
       }
       if (this.mode !== "pan") this.vel.x = this.vel.y = 0;
+      if (this.view.tool === TOOL_SELECT && this.view.area && ev.type === "pointerup") this.finishSelect();
+      this.view.area = null;
       this.stroke = null;
       if (ev.pointerType !== "mouse") this.view.hover = null;
       this.mode = "none";
@@ -488,6 +691,7 @@ class App implements AppApi {
 
     window.addEventListener("keydown", (ev) => {
       if (ev.ctrlKey || ev.metaKey || ev.altKey || !this.started) return;
+      if (ev.target instanceof HTMLInputElement) return; // typing a blueprint's name
       const k = ev.key.toLowerCase();
       if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) { this.keys.add(k); ev.preventDefault(); return; }
       if (ev.repeat) return;
@@ -501,6 +705,8 @@ class App implements AppApi {
         const e = this.view.sel ?? (h ? this.game.at(h.x, h.y) ?? this.game.pipeAt(h.x, h.y) : null);
         if (e && BUILDINGS[e.t].cat) { this.view.sel = e; this.copySel(); } else this.setTool(TOOL_NONE);
       } else if (k >= "1" && k <= "5") this.ui.openCat(Number(k) - 1);
+      else if (k === "c") this.setTool(this.view.tool === TOOL_SELECT ? TOOL_NONE : TOOL_SELECT);
+      else if (k === "b") this.ui.openPlans();
     });
     window.addEventListener("keyup", (ev) => this.keys.delete(ev.key.toLowerCase()));
     window.addEventListener("blur", () => this.keys.clear());
@@ -511,6 +717,12 @@ class App implements AppApi {
     const g = this.game;
     const gd = guide(g);
     this.view.guide = gd;
+    // Stats moments for each step of the walkthrough that was done.
+    const step = gd && !g.giant && !g.daily ? TUT_STEPS[gd.text] ?? 0 : 0;
+    if (step > this.tutStep) {
+      for (let i = Math.max(1, this.tutStep); i < step; i++) if (TUT_EVENTS[i]) toki.event(TUT_EVENTS[i]);
+      this.tutStep = step;
+    }
     this.ui.hint(gd ? gd.cat : null, gd ? gd.b : -1);
     if (!gd) return [this.ui.voiceFor(g), false];
     return [t(gd.text), true];
@@ -522,6 +734,8 @@ class App implements AppApi {
     this.last = now;
     this.acc += dt;
     let n = 0;
+    // The rush clock only runs while the player is actually playing.
+    if (this.game.daily && !this.started) this.acc = 0;
     while (this.acc >= STEP && n < 6) { this.game.tick(STEP); this.acc -= STEP; n++; }
     if (n === 6) this.acc = 0;
 

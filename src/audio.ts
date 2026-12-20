@@ -53,7 +53,7 @@ function noiseBurst(dur: number, vol: number, from: number, to: number): void {
 
 export type Sfx =
   | "place" | "remove" | "error" | "tap" | "rotate" | "level" | "launch" | "upgrade" | "claim" | "type" | "core"
-  | "shot" | "land" | "craft" | "unlock";
+  | "shot" | "land" | "craft" | "unlock" | "mega" | "warp" | "paste";
 
 /** pitch lets a run of the same sound climb, as when a belt is dragged out tile by tile. */
 export function sfx(name: Sfx, pitch = 1): void {
@@ -82,5 +82,13 @@ export function sfx(name: Sfx, pitch = 1): void {
       noiseBurst(0.35, 0.05, 2000, 400);
       break;
     case "launch": noiseBurst(1.8, 0.14, 250, 2600); tone(70, 1.6, "sawtooth", 0.05, 0, 300); break;
+    case "mega":
+      // A slow chord over a rumble: something huge just moved a step.
+      tone(55, 2.2, "sawtooth", 0.05, 0, 55); noiseBurst(1.4, 0.08, 120, 900);
+      [262, 330, 392, 523, 659, 784].forEach((f, i) => { tone(f, 0.5, "square", 0.035, 0.15 + i * 0.12); tone(f / 2, 0.6, "triangle", 0.05, 0.15 + i * 0.12); });
+      tone(1047, 1.1, "triangle", 0.05, 0.95);
+      break;
+    case "warp": noiseBurst(0.9, 0.09, 300, 3200); tone(110, 0.9, "triangle", 0.06, 0, 880); tone(1320, 0.4, "square", 0.025, 0.75, -400); break;
+    case "paste": noiseBurst(0.25, 0.05, 2400, 500); [523, 659, 784].forEach((f, i) => tone(f, 0.09, "square", 0.035, i * 0.04)); break;
   }
 }

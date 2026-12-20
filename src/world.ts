@@ -1,4 +1,6 @@
 // The asteroid field: endless, generated chunk by chunk from a seed. Every site (seed) is the same for all players.
+// The gas giant station is a World too: no rock at all, only bands of gas below the decks the player builds.
+import { BAND_CH4, BAND_H, BAND_HE, BAND_NH3, Site } from "./defs";
 
 export const CH = 16;                 // tiles per chunk side; a chunk is also the unit of land you claim
 export const HUB_X = 7, HUB_Y = 7;    // top-left tile of the 3x3 hub
@@ -36,9 +38,38 @@ export interface Chunk {
   deposit: Uint8Array;
 }
 
+/**
+ * The band of gas under a tile of the gas giant. Bands run east to west and wave a little; the first deck
+ * lies over methane (north), hydrogen (middle) and ammonia (south). Helium-3 only shows far out.
+ */
+export function bandAt(x: number, y: number, seed: number): number {
+  const s = seed * 31 + 7;
+  // Gentle waves over the first deck, wider ones further out.
+  const amp = 2.5 + Math.min(1, Math.abs(x - 8) / 40) * 6;
+  const yy = y + (noise(x / 13, 0.5, s) - 0.5) * amp + (noise(x / 5, 3.5, s + 1) - 0.5) * 1.5;
+  if (yy > 0.5 && yy < 17) return yy < 6 ? BAND_CH4 : yy < 11.5 ? BAND_H : BAND_NH3;
+  const k = Math.floor((yy - 0.5) / 6);
+  // Helium-3 lies about thirty tiles out to the north and to the south (always within reach), and here and there further.
+  if (k === -6 || k === 6) return BAND_HE;
+  const far = Math.abs(k) >= 5;
+  const r = hash(k, 1, s);
+  if (far && r < 0.3) return BAND_HE;
+  return r < 0.4 ? BAND_CH4 : r < 0.7 ? BAND_H : BAND_NH3;
+}
+
 export class World {
   private chunks = new Map<number, Chunk>();
-  constructor(public seed: number) {}
+  readonly giant: boolean;
+  private patches: [number, number, number, number][];
+  /** spin turns the hand-made deposits around the hub (the daily rush uses it so each day starts differently). */
+  constructor(public seed: number, public site: Site = "rock", spin = 0) {
+    this.giant = site === "giant";
+    this.patches = START_PATCHES.map(([t, x, y, r]) => {
+      let dx = x - 8, dy = y - 8;
+      for (let k = 0; k < (spin & 3); k++) [dx, dy] = [-dy, dx];
+      return [t, 8 + dx, 8 + dy, r];
+    });
+  }
 
   chunk(cx: number, cy: number): Chunk {
     const k = chunkKey(cx, cy);
@@ -74,10 +105,14 @@ export class World {
 
   private generate(cx: number, cy: number): Chunk {
     const ground = new Uint8Array(CH * CH), deposit = new Uint8Array(CH * CH);
+    if (this.giant) {
+      for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) deposit[(j << 4) | i] = bandAt(cx * CH + i, cy * CH + j, this.seed);
+      return { cx, cy, ground, deposit };
+    }
     const s = this.seed * 13 + 5;
     const patches: [number, number, number, number][] = [];
     const x0 = cx * CH, y0 = cy * CH;
-    for (const p of START_PATCHES) if (p[1] > x0 - 8 && p[1] < x0 + CH + 8 && p[2] > y0 - 8 && p[2] < y0 + CH + 8) patches.push(p);
+    for (const p of this.patches) if (p[1] > x0 - 8 && p[1] < x0 + CH + 8 && p[2] > y0 - 8 && p[2] < y0 + CH + 8) patches.push(p);
     const g0x = Math.floor((x0 - 7) / CELL), g1x = Math.floor((x0 + CH + 7) / CELL);
     const g0y = Math.floor((y0 - 7) / CELL), g1y = Math.floor((y0 + CH + 7) / CELL);
     for (let gy = g0y; gy <= g1y; gy++) for (let gx = g0x; gx <= g1x; gx++) {
@@ -114,9 +149,9 @@ export class World {
   }
 }
 
-/** Chunks the player owns at the start: the 3x3 block around the hub's chunk. */
-export function startChunks(): number[] {
+/** Chunks the player owns at the start: the 3x3 block around the hub's chunk (on the station: all it can reach). */
+export function startChunks(r = 1): number[] {
   const out: number[] = [];
-  for (let cy = -1; cy <= 1; cy++) for (let cx = -1; cx <= 1; cx++) out.push(chunkKey(cx, cy));
+  for (let cy = -r; cy <= r; cy++) for (let cx = -r; cx <= r; cx++) out.push(chunkKey(cx, cy));
   return out;
 }
