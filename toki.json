@@ -7,15 +7,10 @@
   "controls_de": "Touch: ziehen zum Umsehen, mit zwei Fingern zoomen; ist ein Gebäude gewählt, tippen oder ziehen zum Bauen und mit zwei Fingern verschieben. Pläne kopiert einen Teil deiner Fabrik als Bauplan. Maus und Tastatur: Mausrad zoomt, rechte Taste oder WASD verschiebt, R dreht, X entfernt, Q übernimmt das Gebäude unter dem Zeiger, C kopiert einen Bereich, B öffnet die Baupläne, Esc legt das Werkzeug weg, 1 bis 5 öffnen die Baumenüs.",
   "category": "strategy",
   "engine": "TypeScript, Canvas",
-  "version": "2.0",
-  "update_title": "The gas giant station",
+  "version": "2.0.1",
+  "update_title": "A new look for the station",
   "notes": [
-    "A new place to build: a station floating above a gas giant, cleared at level 15. Build decks over bands of gas, harvest methane, hydrogen, ammonia and helium-3, and work through the station's own orders. Every fifth order pays a beacon.",
-    "Megaprojects for the long haul: the space elevator, the orbital ring and the star lifter. Feed them stage by stage for cores, beacons and bonuses that last at every site.",
-    "Blueprints: copy part of your factory, build it again anywhere with one tap, and share it with other players on Toki.",
-    "Daily rush: ten minutes on the same fresh site as everyone else, with its own list of today's best.",
-    "An easier start: hints for the second order, and a short walkthrough when you reach the station.",
-    "Ten new achievements and three new high-score lists."
+    "The game's page now shows the gas giant station, and saving a blueprint is quicker in the small game window on phones."
   ],
   "cover_image": "cover.gif",
   "screenshots": [
