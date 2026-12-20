@@ -1,0 +1,308 @@
+{
+  "title": "Fabric",
+  "slug": "fabric",
+  "description": "An endless pixel-art factory on a dark asteroid field and on a station above a gas giant. Mine, lay belts, smelt, assemble and launch, feed megaprojects for hours and share blueprints of your best lines. Levels, upgrades and the map never end, the factory keeps delivering while you are away, and a daily rush puts everyone on the same fresh site.",
+  "description_de": "Eine endlose Pixel-Fabrik auf einem dunklen Asteroidenfeld und auf einer Station über einem Gasriesen. Baue ab, lege Förderbänder, schmilz, montiere und starte Raketen, versorge stundenlang Megaprojekte und teile Baupläne deiner besten Linien. Stufen, Ausbau und Karte enden nie, die Fabrik liefert auch in deiner Abwesenheit, und im Tagesrennen spielen alle auf demselben frischen Standort.",
+  "controls": "Touch: drag to look around, pinch to zoom; with a building chosen, tap or drag to build and use two fingers to move. Plans copies part of your factory as a blueprint. Mouse and keyboard: wheel zooms, right button or WASD moves, R rotates, X removes, Q picks the building under the pointer, C copies an area, B opens the blueprints, Esc drops the tool, 1 to 5 open the build menus.",
+  "controls_de": "Touch: ziehen zum Umsehen, mit zwei Fingern zoomen; ist ein Gebäude gewählt, tippen oder ziehen zum Bauen und mit zwei Fingern verschieben. Pläne kopiert einen Teil deiner Fabrik als Bauplan. Maus und Tastatur: Mausrad zoomt, rechte Taste oder WASD verschiebt, R dreht, X entfernt, Q übernimmt das Gebäude unter dem Zeiger, C kopiert einen Bereich, B öffnet die Baupläne, Esc legt das Werkzeug weg, 1 bis 5 öffnen die Baumenüs.",
+  "category": "strategy",
+  "engine": "TypeScript, Canvas",
+  "version": "2.0",
+  "update_title": "The gas giant station",
+  "notes": [
+    "A new place to build: a station floating above a gas giant, cleared at level 15. Build decks over bands of gas, harvest methane, hydrogen, ammonia and helium-3, and work through the station's own orders. Every fifth order pays a beacon.",
+    "Megaprojects for the long haul: the space elevator, the orbital ring and the star lifter. Feed them stage by stage for cores, beacons and bonuses that last at every site.",
+    "Blueprints: copy part of your factory, build it again anywhere with one tap, and share it with other players on Toki.",
+    "Daily rush: ten minutes on the same fresh site as everyone else, with its own list of today's best.",
+    "An easier start: hints for the second order, and a short walkthrough when you reach the station.",
+    "Ten new achievements and three new high-score lists."
+  ],
+  "cover_image": "cover.gif",
+  "screenshots": [
+    "shots/1.png",
+    "shots/2.png",
+    "shots/3.png"
+  ],
+  "score_order": "high",
+  "score_format": "points",
+  "creations": true,
+  "folder": "dist",
+  "boards": [
+    {
+      "id": "",
+      "name": "Highest level",
+      "name_de": "Höchste Stufe"
+    },
+    {
+      "id": "output",
+      "name": "Best output per minute",
+      "name_de": "Bester Ausstoss pro Minute",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "station",
+      "name": "Highest station order",
+      "name_de": "Höchster Stationsauftrag",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "daily",
+      "name": "Daily rush",
+      "name_de": "Tagesrennen",
+      "score_order": "high",
+      "score_format": "points",
+      "day_list": true
+    },
+    {
+      "id": "beacons",
+      "name": "Most beacons",
+      "name_de": "Meiste Baken",
+      "score_order": "high",
+      "score_format": "points"
+    }
+  ],
+  "achievements": [
+    {
+      "id": "first-delivery",
+      "name": "First delivery",
+      "name_de": "Erste Lieferung",
+      "description": "Deliver an item to the hub.",
+      "description_de": "Liefere einen Gegenstand an die Zentrale.",
+      "icon": "📦"
+    },
+    {
+      "id": "belt-100",
+      "name": "Belt line",
+      "name_de": "Bandstrasse",
+      "description": "Have 100 belts standing.",
+      "description_de": "Lass 100 Förderbänder stehen.",
+      "icon": "➰"
+    },
+    {
+      "id": "sunlight",
+      "name": "Sunlight",
+      "name_de": "Sonnenlicht",
+      "description": "Have 10 solar arrays standing.",
+      "description_de": "Lass 10 Solarfelder stehen.",
+      "icon": "☀️"
+    },
+    {
+      "id": "upgrade-1",
+      "name": "First upgrade",
+      "name_de": "Erster Ausbau",
+      "description": "Spend cores on an upgrade.",
+      "description_de": "Gib Kerne für einen Ausbau aus.",
+      "icon": "🔧"
+    },
+    {
+      "id": "claim-1",
+      "name": "New ground",
+      "name_de": "Neues Gelände",
+      "description": "Claim a piece of ground.",
+      "description_de": "Beanspruche ein Stück Gelände.",
+      "icon": "🚩"
+    },
+    {
+      "id": "claim-10",
+      "name": "Surveyor",
+      "name_de": "Vermesser",
+      "description": "Claim 10 pieces of ground.",
+      "description_de": "Beanspruche 10 Stücke Gelände.",
+      "icon": "🗺️"
+    },
+    {
+      "id": "plumber",
+      "name": "Meltwater",
+      "name_de": "Schmelzwasser",
+      "description": "Melt ice into water.",
+      "description_de": "Schmilz Eis zu Wasser.",
+      "icon": "💧"
+    },
+    {
+      "id": "long-shot",
+      "name": "Long shot",
+      "name_de": "Weiter Wurf",
+      "description": "Throw an item with a mass driver.",
+      "description_de": "Wirf einen Gegenstand mit einem Massenwerfer.",
+      "icon": "🎯"
+    },
+    {
+      "id": "megawatt",
+      "name": "Megawatt",
+      "name_de": "Megawatt",
+      "description": "Reach 1000 kW of available power.",
+      "description_de": "Erreiche 1000 kW verfügbaren Strom.",
+      "icon": "⚡"
+    },
+    {
+      "id": "critical",
+      "name": "Critical",
+      "name_de": "Kritisch",
+      "description": "Run a fission reactor.",
+      "description_de": "Betreibe einen Spaltreaktor.",
+      "icon": "☢️"
+    },
+    {
+      "id": "fusion",
+      "name": "Small sun",
+      "name_de": "Kleine Sonne",
+      "description": "Run a fusion reactor.",
+      "description_de": "Betreibe einen Fusionsreaktor.",
+      "icon": "🌟"
+    },
+    {
+      "id": "first-launch",
+      "name": "Lift-off",
+      "name_de": "Abheben",
+      "description": "Launch a payload.",
+      "description_de": "Starte eine Nutzlast.",
+      "icon": "🚀"
+    },
+    {
+      "id": "launch-100",
+      "name": "Launch schedule",
+      "name_de": "Startplan",
+      "description": "Launch 100 payloads.",
+      "description_de": "Starte 100 Nutzlasten.",
+      "icon": "🛰️"
+    },
+    {
+      "id": "builder-500",
+      "name": "Industrial zone",
+      "name_de": "Industriegebiet",
+      "description": "Have 500 buildings standing.",
+      "description_de": "Lass 500 Gebäude stehen.",
+      "icon": "🏭"
+    },
+    {
+      "id": "output-1k",
+      "name": "Throughput",
+      "name_de": "Durchsatz",
+      "description": "Reach an output of 1000 per minute.",
+      "description_de": "Erreiche einen Ausstoss von 1000 pro Minute.",
+      "icon": "📈"
+    },
+    {
+      "id": "level-10",
+      "name": "Level 10",
+      "name_de": "Stufe 10",
+      "description": "Reach level 10.",
+      "description_de": "Erreiche Stufe 10.",
+      "icon": "🔟"
+    },
+    {
+      "id": "level-20",
+      "name": "Level 20",
+      "name_de": "Stufe 20",
+      "description": "Reach level 20.",
+      "description_de": "Erreiche Stufe 20.",
+      "icon": "🏅"
+    },
+    {
+      "id": "level-30",
+      "name": "Level 30",
+      "name_de": "Stufe 30",
+      "description": "Reach level 30.",
+      "description_de": "Erreiche Stufe 30.",
+      "icon": "🥈"
+    },
+    {
+      "id": "level-50",
+      "name": "Level 50",
+      "name_de": "Stufe 50",
+      "description": "Reach level 50.",
+      "description_de": "Erreiche Stufe 50.",
+      "icon": "🥇"
+    },
+    {
+      "id": "relocate",
+      "name": "Moving on",
+      "name_de": "Weiterziehen",
+      "description": "Relocate to a new site.",
+      "description_de": "Siedle an einen neuen Standort um.",
+      "icon": "🧭"
+    },
+    {
+      "id": "blueprint",
+      "name": "Draftsman",
+      "name_de": "Zeichner",
+      "description": "Save a blueprint of part of your factory.",
+      "description_de": "Speichere einen Bauplan von einem Teil deiner Fabrik.",
+      "icon": "📐"
+    },
+    {
+      "id": "daily",
+      "name": "Rush hour",
+      "name_de": "Stosszeit",
+      "description": "Play a daily rush to the end.",
+      "description_de": "Spiele ein Tagesrennen bis zum Ende.",
+      "icon": "⏱️"
+    },
+    {
+      "id": "station",
+      "name": "Above the clouds",
+      "name_de": "Über den Wolken",
+      "description": "Travel to the gas giant station.",
+      "description_de": "Reise zur Gasriesen-Station.",
+      "icon": "🪐"
+    },
+    {
+      "id": "deck-50",
+      "name": "Deckhand",
+      "name_de": "Deckbauer",
+      "description": "Build 50 decks at the station.",
+      "description_de": "Baue 50 Decks an der Station.",
+      "icon": "🏗️"
+    },
+    {
+      "id": "metallic",
+      "name": "Under pressure",
+      "name_de": "Unter Druck",
+      "description": "Make metallic hydrogen.",
+      "description_de": "Stelle metallischen Wasserstoff her.",
+      "icon": "🧪"
+    },
+    {
+      "id": "mega-stage",
+      "name": "Groundbreaking",
+      "name_de": "Spatenstich",
+      "description": "Finish a stage of a megaproject.",
+      "description_de": "Stelle einen Abschnitt eines Megaprojekts fertig.",
+      "icon": "🚧"
+    },
+    {
+      "id": "station-10",
+      "name": "Station chief",
+      "name_de": "Stationsleitung",
+      "description": "Reach station order 10.",
+      "description_de": "Erreiche Stationsauftrag 10.",
+      "icon": "🎖️"
+    },
+    {
+      "id": "elevator",
+      "name": "Going up",
+      "name_de": "Aufwärts",
+      "description": "Finish the space elevator.",
+      "description_de": "Stelle den Weltraumlift fertig.",
+      "icon": "🛗"
+    },
+    {
+      "id": "lifter",
+      "name": "Star lifter",
+      "name_de": "Sternheber",
+      "description": "Finish the star lifter.",
+      "description_de": "Stelle den Sternheber fertig.",
+      "icon": "✨"
+    },
+    {
+      "id": "ring",
+      "name": "Full circle",
+      "name_de": "Voller Kreis",
+      "description": "Finish the orbital ring.",
+      "description_de": "Stelle den Orbitalring fertig.",
+      "icon": "⭕"
+    }
+  ]
+}

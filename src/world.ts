@@ -44,7 +44,9 @@ export interface Chunk {
  */
 export function bandAt(x: number, y: number, seed: number): number {
   const s = seed * 31 + 7;
-  const yy = y + (noise(x / 23, 0.5, s) - 0.5) * 5 + (noise(x / 7, 3.5, s + 1) - 0.5) * 1.2;
+  // Gentle waves over the first deck, wider ones further out.
+  const amp = 2.5 + Math.min(1, Math.abs(x - 8) / 40) * 6;
+  const yy = y + (noise(x / 13, 0.5, s) - 0.5) * amp + (noise(x / 5, 3.5, s + 1) - 0.5) * 1.5;
   if (yy > 0.5 && yy < 17) return yy < 6 ? BAND_CH4 : yy < 11.5 ? BAND_H : BAND_NH3;
   const k = Math.floor((yy - 0.5) / 6);
   const far = Math.abs(k) >= 5;

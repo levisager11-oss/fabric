@@ -453,9 +453,18 @@ export class Renderer {
   private ghost(g: Game, bp: Blueprint, ox: number, oy: number, camX: number, camY: number): void {
     const c = this.ctx, A = this.atlas;
     const check = bp.e.length + bp.p.length < 500;
-    c.globalAlpha = 0.6;
+    c.fillStyle = "rgba(99,199,77,.14)";
+    c.fillRect(ox * T - camX, oy * T - camY, bp.w * T, bp.h * T);
+    c.globalAlpha = 0.78;
     for (const [x, y] of bp.f) c.drawImage(g.giant ? A.deck : A.floor, (ox + x) * T - camX, (oy + y) * T - camY);
-    for (const [t, x, y] of bp.p) c.drawImage(t === B.tank ? A.build[B.tank] : A.pipes, 0, t === B.tank ? 0 : T, T, T, (ox + x) * T - camX, (oy + y) * T - camY, T, T);
+    const pipeAt = new Set(bp.p.map(([, x, y]) => x * 64 + y));
+    for (const [t, x, y] of bp.p) {
+      let mask = 0;
+      for (let d = 0; d < 4; d++) if (pipeAt.has((x + DX[d]) * 64 + y + DY[d])) mask |= 1 << d;
+      const px = (ox + x) * T - camX, py = (oy + y) * T - camY;
+      c.drawImage(A.pipes, mask * T, 0, T, T, px, py, T, T);
+      if (t === B.tank) c.drawImage(A.build[B.tank], 0, 0, T, T, px, py, T, T);
+    }
     for (const [t, x, y, d] of bp.e) {
       const def = BUILDINGS[t], n = def.size * T, px = (ox + x) * T - camX, py = (oy + y) * T - camY;
       if (t === B.belt) c.drawImage(A.belts, d * T, 0, T, T, px, py, T, T);

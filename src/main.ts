@@ -164,7 +164,7 @@ class App implements AppApi {
       case "mega": {
         const d = data as { e: Ent; id: string; stage: number; done: boolean; cores: number };
         const cx = d.e.x + 2, cy = d.e.y + 2;
-        sfx("level");
+        sfx("mega");
         r.shakeBy(7); r.flashBy(0.7);
         r.ring(cx, cy, 120, "o"); r.ring(cx, cy, 70, "g");
         r.burst(cx, cy, "fgo7er", 90, 110, 70);
@@ -272,7 +272,7 @@ class App implements AppApi {
     this.storeSettings();
     this.swapGame(next);
     this.r.flashBy(0.9);
-    sfx("claim");
+    sfx("warp");
     if (to === "giant") {
       next.unlock("station");
       if (first) toki.event("station-reached");
@@ -306,7 +306,7 @@ class App implements AppApi {
     this.home = this.game;
     this.swapGame(g);
     this.r.flashBy(0.9);
-    sfx("claim");
+    sfx("warp");
     toki.event("daily-played");
   }
 
@@ -347,6 +347,8 @@ class App implements AppApi {
     sfx("unlock");
     const g = this.game;
     if (!g.giant && g.time < 1 && g.maxLevel === 1) toki.event("game-started");
+    if (g.beacons > 0) toki.score(g.beacons, "beacons");
+    if (g.giant) toki.score(g.maxLevel, "station");
     if (g.away) { this.ui.awayReport(g.away, g.site); g.away = null; }
     if (this.pending) { this.openCreation(this.pending); this.pending = null; }
   }
@@ -374,7 +376,7 @@ class App implements AppApi {
     if (!p) return;
     const r = paste(this.game, p.bp, x, y);
     if (!r.placed) { sfx("error"); this.ui.toast(t("bp.none")); return; }
-    sfx("claim");
+    sfx("paste");
     this.r.flashBy(0.15);
     this.ui.toast(t(r.placed < r.total ? "bp.some" : "bp.all", { n: r.placed, m: r.total }), r.placed === r.total);
     if (p.from && !this.usedFromToki) { this.usedFromToki = true; toki.event("blueprint-used"); }
