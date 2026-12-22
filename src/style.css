@@ -306,3 +306,14 @@ button:disabled { cursor: default; }
   #top { gap: 4px; }
   .chip { padding: 5px; gap: 4px; }
 }
+
+/* Phones held upright (below 520 wide a label can be too long for its button): a long build bar label goes onto
+   two lines at its soft hyphen (the labels in i18n.ts) instead of ending in "…". In a low window the labels are
+   hidden. */
+@media (max-width: 519px) and (min-height: 481px) {
+  .bb span { white-space: normal; text-overflow: clip; hyphens: manual; text-align: center; }
+}
+/* Up to 380 wide the eight buttons also share the width alike, so each half of a label fits. */
+@media (max-width: 380px) and (min-height: 481px) {
+  .bb.sm { flex: 1 1 0; }
+}

@@ -7,10 +7,10 @@
   "controls_de": "Touch: ziehen zum Umsehen, mit zwei Fingern zoomen; ist ein Gebäude gewählt, tippen oder ziehen zum Bauen und mit zwei Fingern verschieben. Pläne kopiert einen Teil deiner Fabrik als Bauplan. Maus und Tastatur: Mausrad zoomt, rechte Taste oder WASD verschiebt, R dreht, X entfernt, Q übernimmt das Gebäude unter dem Zeiger, C kopiert einen Bereich, B öffnet die Baupläne, Esc legt das Werkzeug weg, 1 bis 5 öffnen die Baumenüs.",
   "category": "strategy",
   "engine": "TypeScript, Canvas",
-  "version": "2.0.3",
-  "update_title": "A clearer goal on narrow phones",
+  "version": "2.0.4",
+  "update_title": "Full button names on phones",
   "notes": [
-    "On the narrowest phones the goal at the top shows how many you have delivered instead of a cut-off number; the full count is in the goals panel."
+    "On phones held upright the build menu buttons now show their whole names, on two lines where needed, instead of cutting them off."
   ],
   "cover_image": "cover.gif",
   "screenshots": [
