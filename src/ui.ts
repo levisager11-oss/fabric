@@ -914,6 +914,7 @@ export class UI {
     const g = this.app.game;
     const goal = $("goal");
     const num = goal.querySelector(".gnum") as HTMLElement;
+    let short = "";
     goal.classList.toggle("station", g.giant);
     goal.classList.toggle("rush", !!g.daily);
     if (g.daily) {
@@ -927,7 +928,9 @@ export class UI {
       let sum = 0;
       for (const [i, n] of need) sum += Math.min(1, g.stock[i] / n);
       num.textContent = String(g.level);
-      (goal.querySelector(".gt") as HTMLElement).innerHTML = need.map(([i, n]) => `<span class="gq">${itemIc(i)}<span class="${g.stock[i] >= n ? "ok" : ""}">${fmt(Math.min(g.stock[i], n))}/${fmt(n)}</span></span>`).join("");
+      const goods = (amountOnly: boolean) => need.map(([i, n]) => `<span class="gq">${itemIc(i)}<span class="${g.stock[i] >= n ? "ok" : ""}">${fmt(Math.min(g.stock[i], n))}${amountOnly ? "" : "/" + fmt(n)}</span></span>`).join("");
+      (goal.querySelector(".gt") as HTMLElement).innerHTML = goods(false);
+      short = goods(true);
       (goal.querySelector(".bar span") as HTMLElement).style.width = (sum / need.length) * 100 + "%";
     }
     const pw = $("power");
@@ -941,6 +944,10 @@ export class UI {
       (cb.querySelector(".cn") as HTMLElement).textContent = fmt(g.cores);
     }
     (cb.querySelector(".dot") as HTMLElement).hidden = !TRACKS.some((tr) => g.canBuy(tr) === "ready");
+    // On a very narrow screen the first good may not fit beside the other chips: then only what was delivered,
+    // not half of "160/930".
+    const gt = goal.querySelector(".gt") as HTMLElement, first = gt.querySelector(".gq > span");
+    if (short && first && first.getBoundingClientRect().right > gt.getBoundingClientRect().right + 0.5) gt.innerHTML = short;
     this.apply();
   }
 

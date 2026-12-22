@@ -7,11 +7,10 @@
   "controls_de": "Touch: ziehen zum Umsehen, mit zwei Fingern zoomen; ist ein Gebäude gewählt, tippen oder ziehen zum Bauen und mit zwei Fingern verschieben. Pläne kopiert einen Teil deiner Fabrik als Bauplan. Maus und Tastatur: Mausrad zoomt, rechte Taste oder WASD verschiebt, R dreht, X entfernt, Q übernimmt das Gebäude unter dem Zeiger, C kopiert einen Bereich, B öffnet die Baupläne, Esc legt das Werkzeug weg, 1 bis 5 öffnen die Baumenüs.",
   "category": "strategy",
   "engine": "TypeScript, Canvas",
-  "version": "2.0.2",
-  "update_title": "Fits Toki's small window",
+  "version": "2.0.3",
+  "update_title": "A clearer goal on narrow phones",
   "notes": [
-    "In the small game window on phones the build menu leaves more of the map free, the walkthrough brings the spot to build on into view, and cards keep their buttons in sight.",
-    "Erasing everything or relocating now always waits for your answer, and messages no longer push the build bar off a low screen."
+    "On the narrowest phones the goal at the top shows how many you have delivered instead of a cut-off number; the full count is in the goals panel."
   ],
   "cover_image": "cover.gif",
   "screenshots": [

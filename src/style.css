@@ -273,9 +273,6 @@ button:disabled { cursor: default; }
   .chip { min-height: 38px; }
   .chip.sq { width: 40px; }
   .gnum { min-width: 28px; height: 28px; }
-  /* Only whole goods in the goal: one that does not fit goes to a hidden second line. */
-  .gt { flex-wrap: wrap; height: 17px; }
-  .gt .gq { display: flex; align-items: center; gap: 3px; margin: 0; }
   #bar { padding: 2px; }
   .bb { min-height: 38px; }
   .bb .i { width: 28px; height: 28px; }
@@ -296,4 +293,16 @@ button:disabled { cursor: default; }
   .cbody { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) var(--panel); }
   .cbody > :last-child { margin-bottom: 0; }
   .card > .mrow, .card > .btn.wide { flex: none; margin-top: 10px; }
+}
+
+/* In the small window and on very narrow phones the goal shows only whole goods: one that does not fit goes to a
+   hidden second line (and a first one too wide shows only what was delivered, see refresh in ui.ts). */
+@media (max-height: 480px) and (max-width: 560px), (max-width: 340px) {
+  .gt { flex-wrap: wrap; height: 17px; }
+  .gt .gq { display: flex; align-items: center; gap: 3px; margin: 0; }
+}
+/* Very narrow phones (320 wide): a tighter top row, so the goal keeps room for its first good. */
+@media (max-width: 340px) {
+  #top { gap: 4px; }
+  .chip { padding: 5px; gap: 4px; }
 }
