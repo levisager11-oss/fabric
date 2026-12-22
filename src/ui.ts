@@ -77,12 +77,18 @@ const CAT_ICON: Record<Cat, number> = { logi: B.belt, mine: B.drill, prod: B.sme
 const $ = (id: string) => document.getElementById(id)!;
 
 /**
+ * When a finger tap was handled on its own. The browser's click for that same tap comes afterwards and lands on
+ * whatever is under the finger by then (a card that just opened, a menu below a card that just closed), so for a
+ * moment no container takes a click.
+ */
+let handledAt = 0;
+
+/**
  * Runs the handler when something inside el is tapped. After a touch drag on the canvas, browsers can
  * swallow the next click, so a finger that goes down and up in one place counts on its own.
  */
 function onTap(el: HTMLElement, handler: (ev: Event) => void): void {
   let down: { x: number; y: number; t: EventTarget | null } | null = null;
-  let handledAt = 0;
   el.addEventListener("pointerdown", (ev) => { down = { x: ev.clientX, y: ev.clientY, t: ev.target }; });
   el.addEventListener("pointerup", (ev) => {
     const d = down;
