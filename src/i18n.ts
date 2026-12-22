@@ -55,7 +55,7 @@ const en: Dict = {
   "b.lamp": "Lamp", "b.lamp.d": "Light. Nothing else.",
   "b.hub": "Hub", "b.hub.d": "Deliver from any side. What arrives here pays for levels and new ground.",
   "b.pad": "Launch pad", "b.pad.d": "Launches probes, satellites and habitat modules. Each launch needs 2 fuel canisters and earns cores.",
-  "cat.logi": "Logistics", "cat.mine": "Mining", "cat.prod": "Production", "cat.fluid": "Fluids", "cat.power": "Power",
+  "cat.logi": "Lo\u00ADgis\u00ADtics", "cat.mine": "Mining", "cat.prod": "Pro\u00ADduc\u00ADtion", "cat.fluid": "Fluids", "cat.power": "Power",
   // Upgrades
   "u.belt": "Belt speed", "u.drill": "Mining speed", "u.craft": "Machine speed", "u.power": "Generator output",
   "u.value": "Delivery yield", "u.offline": "Offline hours",
@@ -327,7 +327,7 @@ const de: Dict = {
   "b.lamp": "Lampe", "b.lamp.d": "Licht. Sonst nichts.",
   "b.hub": "Zentrale", "b.hub.d": "Lieferungen von jeder Seite. Was hier ankommt, bezahlt Stufen und neues Gelände.",
   "b.pad": "Startrampe", "b.pad.d": "Startet Sonden, Satelliten und Wohnmodule. Jeder Start braucht 2 Treibstoffkanister und bringt Kerne.",
-  "cat.logi": "Logistik", "cat.mine": "Bergbau", "cat.prod": "Produktion", "cat.fluid": "Fluide", "cat.power": "Strom",
+  "cat.logi": "Lo\u00ADgis\u00ADtik", "cat.mine": "Berg\u00ADbau", "cat.prod": "Pro\u00ADduk\u00ADtion", "cat.fluid": "Fluide", "cat.power": "Strom",
   "u.belt": "Bandtempo", "u.drill": "Fördertempo", "u.craft": "Maschinentempo", "u.power": "Generatorleistung",
   "u.value": "Lieferertrag", "u.offline": "Offline-Stunden",
   "u.belt.d": "Felder pro Sekunde", "u.drill.d": "Alle Bohrer, Schaufeln und Brunnen", "u.craft.d": "Jede Maschine",
