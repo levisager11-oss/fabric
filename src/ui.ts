@@ -258,7 +258,7 @@ export class UI {
     });
     const tool = v.tool >= 0 ? BUILDINGS[v.tool] : null;
     const plates = tool && tool.id === "deck" ? ` <b>${itemIc(I.deck_plate)}${fmt(g.stock[I.deck_plate])}</b>` : "";
-    this.tray.innerHTML = `<div class="tscroll">${h}</div>` + (tool ? `<p class="tdesc">${t("b." + tool.id + ".d")}${tool.power && tool.cat !== "power" ? ` <b>${tool.power} kW</b>` : ""}${plates}</p>` : "");
+    this.tray.innerHTML = `<div class="tscroll">${h}</div>` + (tool ? `<p class="tdesc"><span class="dt">${t("b." + tool.id + ".d")}</span>${tool.power && tool.cat !== "power" ? ` <b>${tool.power} kW</b>` : ""}${plates}</p>` : "");
     this.tray.hidden = false;
   }
 
@@ -272,7 +272,7 @@ export class UI {
     if (P.inToki) h += `<button class="tb" data-act="browse"><span class="ic">${ICON.toki}</span><span>${t("bp.browse")}</span></button>`;
     let d: string;
     if (paste) {
-      d = `<b class="pn">${esc(paste.name)}</b> <span class="dim">${paste.bp.w}×${paste.bp.h} · ${t("bp.count", { n: countOf(paste.bp) })}</span> ${t("bp.pasteD")}`;
+      d = `<span class="dt"><b class="pn">${esc(paste.name)}</b> <span class="dim">${paste.bp.w}×${paste.bp.h} · ${t("bp.count", { n: countOf(paste.bp) })}</span> ${t("bp.pasteD")}</span>`;
       const btns: string[] = [];
       if (!paste.saved && !P.full()) btns.push(`<button class="btn sm" data-act="bpKeep">${t("bp.save")}</button>`);
       const saved = paste.saved ? P.get(paste.saved) : undefined;
@@ -280,7 +280,7 @@ export class UI {
       if (saved && !saved.toki && P.shareState === "login") btns.push(`<span class="dim">${t("bp.login")}</span>`);
       if (saved) btns.push(`<button class="btn sm danger" data-act="bpDel">${t("bp.delete")}</button>`);
       if (btns.length) d += `<span class="bpbtns">${btns.join("")}</span>`;
-    } else d = v.tool === TOOL_SELECT ? t("bp.selectD") : P.list.length ? t("bp.trayD") : t("bp.empty");
+    } else d = `<span class="dt">${v.tool === TOOL_SELECT ? t("bp.selectD") : P.list.length ? t("bp.trayD") : t("bp.empty")}</span>`;
     this.tray.innerHTML = `<div class="tscroll">${h}</div><p class="tdesc">${d}</p>`;
     this.tray.hidden = false;
   }
@@ -920,7 +920,7 @@ export class UI {
       let sum = 0;
       for (const [i, n] of need) sum += Math.min(1, g.stock[i] / n);
       num.textContent = String(g.level);
-      (goal.querySelector(".gt") as HTMLElement).innerHTML = need.map(([i, n]) => `${itemIc(i)}<span class="${g.stock[i] >= n ? "ok" : ""}">${fmt(Math.min(g.stock[i], n))}/${fmt(n)}</span>`).join("");
+      (goal.querySelector(".gt") as HTMLElement).innerHTML = need.map(([i, n]) => `<span class="gq">${itemIc(i)}<span class="${g.stock[i] >= n ? "ok" : ""}">${fmt(Math.min(g.stock[i], n))}/${fmt(n)}</span></span>`).join("");
       (goal.querySelector(".bar span") as HTMLElement).style.width = (sum / need.length) * 100 + "%";
     }
     const pw = $("power");
@@ -972,6 +972,14 @@ export class UI {
 
   private showModal(html: string): void {
     this.modal.innerHTML = `<div class="card">${html}</div>`;
+    // The buttons at the end go apart from the rest, so in a small window the text can scroll and they stay in view.
+    const card = this.modal.firstElementChild as HTMLElement, foot = card.lastElementChild;
+    if (foot && foot !== card.firstElementChild && foot.matches(".mrow, .btn.wide")) {
+      const body = document.createElement("div");
+      body.className = "cbody";
+      while (card.firstChild && card.firstChild !== foot) body.appendChild(card.firstChild);
+      card.insertBefore(body, foot);
+    }
     this.modal.hidden = false;
   }
 
