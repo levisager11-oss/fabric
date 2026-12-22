@@ -77,12 +77,18 @@ const CAT_ICON: Record<Cat, number> = { logi: B.belt, mine: B.drill, prod: B.sme
 const $ = (id: string) => document.getElementById(id)!;
 
 /**
+ * When a finger tap was handled on its own. The browser's click for that same tap comes afterwards and lands on
+ * whatever is under the finger by then (a card that just opened, a menu below a card that just closed), so for a
+ * moment no container takes a click.
+ */
+let handledAt = 0;
+
+/**
  * Runs the handler when something inside el is tapped. After a touch drag on the canvas, browsers can
  * swallow the next click, so a finger that goes down and up in one place counts on its own.
  */
 function onTap(el: HTMLElement, handler: (ev: Event) => void): void {
   let down: { x: number; y: number; t: EventTarget | null } | null = null;
-  let handledAt = 0;
   el.addEventListener("pointerdown", (ev) => { down = { x: ev.clientX, y: ev.clientY, t: ev.target }; });
   el.addEventListener("pointerup", (ev) => {
     const d = down;
@@ -252,7 +258,7 @@ export class UI {
     });
     const tool = v.tool >= 0 ? BUILDINGS[v.tool] : null;
     const plates = tool && tool.id === "deck" ? ` <b>${itemIc(I.deck_plate)}${fmt(g.stock[I.deck_plate])}</b>` : "";
-    this.tray.innerHTML = `<div class="tscroll">${h}</div>` + (tool ? `<p class="tdesc">${t("b." + tool.id + ".d")}${tool.power && tool.cat !== "power" ? ` <b>${tool.power} kW</b>` : ""}${plates}</p>` : "");
+    this.tray.innerHTML = `<div class="tscroll">${h}</div>` + (tool ? `<p class="tdesc"><span class="dt">${t("b." + tool.id + ".d")}</span>${tool.power && tool.cat !== "power" ? ` <b>${tool.power} kW</b>` : ""}${plates}</p>` : "");
     this.tray.hidden = false;
   }
 
@@ -266,7 +272,7 @@ export class UI {
     if (P.inToki) h += `<button class="tb" data-act="browse"><span class="ic">${ICON.toki}</span><span>${t("bp.browse")}</span></button>`;
     let d: string;
     if (paste) {
-      d = `<b class="pn">${esc(paste.name)}</b> <span class="dim">${paste.bp.w}×${paste.bp.h} · ${t("bp.count", { n: countOf(paste.bp) })}</span> ${t("bp.pasteD")}`;
+      d = `<span class="dt"><b class="pn">${esc(paste.name)}</b> <span class="dim">${paste.bp.w}×${paste.bp.h} · ${t("bp.count", { n: countOf(paste.bp) })}</span> ${t("bp.pasteD")}</span>`;
       const btns: string[] = [];
       if (!paste.saved && !P.full()) btns.push(`<button class="btn sm" data-act="bpKeep">${t("bp.save")}</button>`);
       const saved = paste.saved ? P.get(paste.saved) : undefined;
@@ -274,7 +280,7 @@ export class UI {
       if (saved && !saved.toki && P.shareState === "login") btns.push(`<span class="dim">${t("bp.login")}</span>`);
       if (saved) btns.push(`<button class="btn sm danger" data-act="bpDel">${t("bp.delete")}</button>`);
       if (btns.length) d += `<span class="bpbtns">${btns.join("")}</span>`;
-    } else d = v.tool === TOOL_SELECT ? t("bp.selectD") : P.list.length ? t("bp.trayD") : t("bp.empty");
+    } else d = `<span class="dt">${v.tool === TOOL_SELECT ? t("bp.selectD") : P.list.length ? t("bp.trayD") : t("bp.empty")}</span>`;
     this.tray.innerHTML = `<div class="tscroll">${h}</div><p class="tdesc">${d}</p>`;
     this.tray.hidden = false;
   }
@@ -430,6 +436,13 @@ export class UI {
   }
 
   isOpen(kind?: string): boolean { return kind ? this.kind === kind : !!this.kind; }
+
+  /** The part of the screen between the top bar and the build menu, in CSS pixels from the top. */
+  openArea(): [number, number] {
+    let bottom = innerHeight;
+    for (const el of [this.tray, this.bar]) if (!el.hidden) bottom = Math.min(bottom, el.getBoundingClientRect().top);
+    return [Math.round($("top").getBoundingClientRect().bottom), Math.round(bottom)];
+  }
 
   close(): void {
     this.kind = "";
@@ -914,7 +927,7 @@ export class UI {
       let sum = 0;
       for (const [i, n] of need) sum += Math.min(1, g.stock[i] / n);
       num.textContent = String(g.level);
-      (goal.querySelector(".gt") as HTMLElement).innerHTML = need.map(([i, n]) => `${itemIc(i)}<span class="${g.stock[i] >= n ? "ok" : ""}">${fmt(Math.min(g.stock[i], n))}/${fmt(n)}</span>`).join("");
+      (goal.querySelector(".gt") as HTMLElement).innerHTML = need.map(([i, n]) => `<span class="gq">${itemIc(i)}<span class="${g.stock[i] >= n ? "ok" : ""}">${fmt(Math.min(g.stock[i], n))}/${fmt(n)}</span></span>`).join("");
       (goal.querySelector(".bar span") as HTMLElement).style.width = (sum / need.length) * 100 + "%";
     }
     const pw = $("power");
@@ -966,6 +979,14 @@ export class UI {
 
   private showModal(html: string): void {
     this.modal.innerHTML = `<div class="card">${html}</div>`;
+    // The buttons at the end go apart from the rest, so in a small window the text can scroll and they stay in view.
+    const card = this.modal.firstElementChild as HTMLElement, foot = card.lastElementChild;
+    if (foot && foot !== card.firstElementChild && foot.matches(".mrow, .btn.wide")) {
+      const body = document.createElement("div");
+      body.className = "cbody";
+      while (card.firstChild && card.firstChild !== foot) body.appendChild(card.firstChild);
+      card.insertBefore(body, foot);
+    }
     this.modal.hidden = false;
   }
 

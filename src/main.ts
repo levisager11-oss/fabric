@@ -8,7 +8,7 @@ import { Lang, detectLang, setLang, t } from "./i18n";
 import { DIRLESS, Renderer, TOOL_ERASE, TOOL_NONE, TOOL_PASTE, TOOL_SELECT, View } from "./render";
 import { Ent, Game, GameEvent, SaveData } from "./sim";
 import { chunkKey } from "./world";
-import { guide } from "./guide";
+import { Guide, guide } from "./guide";
 import { AppApi, UI } from "./ui";
 import { setSound, sfx, unlockAudio } from "./audio";
 import { errCode, toki } from "./toki";
@@ -61,6 +61,9 @@ class App implements AppApi {
   private scoreTimer = 0;
   private lastLaunchSound = 0;
   private started = false;
+  // The walkthrough's next tile, once looked at: the camera glides there (camTo) when the bars hide it.
+  private guideSeen = "";
+  private camTo: { x: number; y: number } | null = null;
 
   constructor() {
     try {
@@ -558,6 +561,7 @@ class App implements AppApi {
 
     cv.addEventListener("pointerdown", (ev) => {
       unlockAudio();
+      this.camTo = null;
       try { cv.setPointerCapture(ev.pointerId); } catch { /* pointer already gone */ }
       const p = pos(ev);
       this.pointers.set(ev.pointerId, p);
@@ -724,8 +728,28 @@ class App implements AppApi {
       this.tutStep = step;
     }
     this.ui.hint(gd ? gd.cat : null, gd ? gd.b : -1);
+    this.showGuide(gd);
     if (!gd) return [this.ui.voiceFor(g), false];
     return [t(gd.text), true];
+  }
+
+  /**
+   * With the building the walkthrough asks for in hand, its tile must be in view to be tapped. In a low window
+   * (Toki's small one on a phone) the bars and the build menu can cover it: then the camera glides there once.
+   */
+  private showGuide(gd: Guide | null): void {
+    const m = gd && gd.b >= 0 && this.view.tool === gd.b ? gd.marks[0] : undefined;
+    if (!m) { this.guideSeen = ""; return; }
+    const [top, bottom] = this.ui.openArea();
+    const key = `${m[0]},${m[1]},${top},${bottom}`;
+    if (key === this.guideSeen || this.mode !== "none") return;
+    this.guideSeen = key;
+    const r = this.r, z = r.z, cx = innerWidth / 2, cy = innerHeight / 2;
+    const sx = cx + (m[0] + 0.5 - r.cam.x) * z, sy = cy + (m[1] + 0.5 - r.cam.y) * z;
+    if (sx >= z * 0.6 && sx <= innerWidth - z * 0.6 && sy - z * 0.6 >= top && sy + z * 0.6 <= bottom) return;
+    // Hidden: bring the tile, with the arrow above it, into the middle of the open part.
+    const want = Math.min(bottom - z * 0.7, Math.max(top + z * 1.6, (top + bottom) / 2 + z * 0.4));
+    this.camTo = { x: m[0] + 0.5, y: m[1] + 0.5 - (want - cy) / z };
   }
 
   private frame(now: number): void {
@@ -741,6 +765,7 @@ class App implements AppApi {
 
     const cam = this.r.cam;
     if (this.keys.size) {
+      this.camTo = null;
       const sp = (720 / this.r.z) * dt;
       if (this.keys.has("a") || this.keys.has("arrowleft")) cam.x -= sp;
       if (this.keys.has("d") || this.keys.has("arrowright")) cam.x += sp;
@@ -753,6 +778,12 @@ class App implements AppApi {
       const f = Math.pow(0.004, dt);
       this.vel.x *= f;
       this.vel.y *= f;
+    }
+    if (this.camTo) {
+      const k = 1 - Math.pow(0.0005, dt);
+      cam.x += (this.camTo.x - cam.x) * k;
+      cam.y += (this.camTo.y - cam.y) * k;
+      if (Math.abs(this.camTo.x - cam.x) + Math.abs(this.camTo.y - cam.y) < 0.01) this.camTo = null;
     }
     // The selected building may have been removed.
     const sel = this.view.sel;

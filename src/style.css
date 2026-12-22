@@ -42,6 +42,7 @@ button:disabled { cursor: default; }
 .gt .i { width: 16px; height: 16px; }
 .gt span { margin-right: 5px; color: var(--dim); }
 .gt span.ok { color: var(--green); }
+.gt .gq { display: contents; }
 .bar { display: block; height: 6px; background: var(--ink); overflow: hidden; }
 .bar > span { display: block; height: 100%; width: 0; background: var(--amber); box-shadow: inset 0 2px 0 var(--yellow); }
 .bar.thin { margin: 8px 0; }
@@ -208,6 +209,9 @@ button:disabled { cursor: default; }
   .bb span { display: none; }
   .tb { min-height: 58px; }
   #voice { display: none; }
+  /* Messages float over the map: in the flow they would push the build bar off the bottom of a low screen. */
+  #toasts { position: absolute; left: 0; right: 0; top: calc(max(8px, env(safe-area-inset-top)) + 52px); z-index: 3; }
+  #toasts + .grow { margin-top: 8px; } /* the gap the messages took */
 }
 
 /* Version 2: station, megaprojects, blueprints, daily rush */
@@ -259,3 +263,37 @@ button:disabled { cursor: default; }
 /* The walkthrough points at the next button to press. */
 .bb.hint, .tb.hint { color: var(--text); animation: hint .9s steps(2) infinite; }
 @keyframes hint { 0%, 100% { box-shadow: inset 0 0 0 2px var(--yellow); background: var(--panel2); } 50% { box-shadow: inset 0 0 0 2px var(--amber); background: #3d3320; } }
+
+/* Toki's small window on a phone (about 390x291, 320x291 on the narrowest): a slimmer HUD, so a strip of the map
+   stays free to build on while a build menu is open, and cards keep their buttons in view. */
+@media (max-height: 480px) and (max-width: 560px) {
+  #hud { gap: 6px; padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  #toasts { top: calc(max(6px, env(safe-area-inset-top)) + 44px); }
+  #toasts + .grow { margin-top: 0; }
+  .chip { min-height: 38px; }
+  .chip.sq { width: 40px; }
+  .gnum { min-width: 28px; height: 28px; }
+  /* Only whole goods in the goal: one that does not fit goes to a hidden second line. */
+  .gt { flex-wrap: wrap; height: 17px; }
+  .gt .gq { display: flex; align-items: center; gap: 3px; margin: 0; }
+  #bar { padding: 2px; }
+  .bb { min-height: 38px; }
+  .bb .i { width: 28px; height: 28px; }
+  #tray { padding: 2px 4px; }
+  .tb { min-height: 0; padding: 3px 2px; gap: 2px; font-size: 14px; }
+  .tb .i, .tb .ic, .tb img.th { width: 30px; height: 30px; }
+  .tb .ic .px { width: 20px; height: 20px; }
+  .tb em { top: 9px; }
+  .tb em.pub { top: 2px; right: 2px; }
+  /* The description keeps to one line (power and plates stay readable); buttons go beside it when there is room. */
+  .tdesc { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 3px 4px 1px; font-size: 16px; line-height: 1.1; }
+  .tdesc .dt { flex: 1 1 120px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tdesc > b { flex: none; }
+  .bpbtns { margin: 0 0 0 auto; flex-wrap: nowrap; }
+  .btn.sm { min-height: 30px; }
+  #modal { padding: 8px; }
+  .card { display: flex; flex-direction: column; overflow: hidden; padding: 12px 14px; }
+  .cbody { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) var(--panel); }
+  .cbody > :last-child { margin-bottom: 0; }
+  .card > .mrow, .card > .btn.wide { flex: none; margin-top: 10px; }
+}
