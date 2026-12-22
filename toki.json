@@ -8,9 +8,9 @@
   "category": "strategy",
   "engine": "TypeScript, Canvas",
   "version": "2.0.4",
-  "update_title": "Full button names on narrow phones",
+  "update_title": "Full button names on phones",
   "notes": [
-    "On narrow phones held upright the build menu buttons now show their whole names, on two lines where needed, instead of cutting them off."
+    "On phones held upright the build menu buttons now show their whole names, on two lines where needed, instead of cutting them off."
   ],
   "cover_image": "cover.gif",
   "screenshots": [
