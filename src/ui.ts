@@ -437,6 +437,13 @@ export class UI {
 
   isOpen(kind?: string): boolean { return kind ? this.kind === kind : !!this.kind; }
 
+  /** The part of the screen between the top bar and the build menu, in CSS pixels from the top. */
+  openArea(): [number, number] {
+    let bottom = innerHeight;
+    for (const el of [this.tray, this.bar]) if (!el.hidden) bottom = Math.min(bottom, el.getBoundingClientRect().top);
+    return [Math.round($("top").getBoundingClientRect().bottom), Math.round(bottom)];
+  }
+
   close(): void {
     this.kind = "";
     this.dyn = null;
